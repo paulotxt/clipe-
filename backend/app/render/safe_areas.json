@@ -1,0 +1,5 @@
+{
+  "nota": "Margens em pixels de 1080x1920. Medidas de terceiros sobre os modelos de anúncio de cada rede; a versão sem anúncio costuma ter mais espaço.",
+  "youtube": {"top": 288, "bottom": 672, "left": 48, "right": 192},
+  "tiktok": {"top": 240, "bottom": 660, "left": 120, "right": 120}
+}

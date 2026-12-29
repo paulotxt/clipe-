@@ -1,0 +1,21 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --color-base: #0f1214;
+  --color-panel: #171b1e;
+  --color-line: #2b3236;
+  --color-control: #6b777e;
+  --color-ink: #eef2f3;
+  --color-soft: #a7b2b7;
+  --color-accent: #34e0ff;
+  --color-good: #63d68f;
+  --color-warn: #f5c451;
+  --color-bad: #ff8f85;
+}
+
+@layer base {
+  body { @apply bg-base text-ink antialiased; }
+  button:not(:disabled), select, label:has(input[type="radio"]) { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+}
