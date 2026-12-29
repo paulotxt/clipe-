@@ -150,6 +150,8 @@ Formato: decisão, motivo e como mudar. Dependência nova entra na tabela do fim
 
 **D73. O automático divide a tela quando há câmera de quem joga.** Pedido do usuário em 28/12/2026, depois de testar um gameplay real; muda a D61, em que era só uma opção. A busca pela moldura também falhava ali: jogo escuro, com pouco contraste. O limite da borda baixou de 14 para 4 e o da parte coberta, de 0,75 para 0,7. Medido em 24 quadros por trecho: câmera achada em 10 cortes de 2 gameplays reais; nenhuma falsa em 6 trechos de podcast e 6 depoimentos, que continuam no rosto. O vídeo é lido uma vez só. A versão do plano não mudou: prévias já feitas ficam como estão até serem geradas de novo.
 
+**D74. O vídeo começa só com a legenda.** Pedido do usuário em 29/12/2026: a caixa com o gancho, nos primeiros 4 segundos, saiu do padrão. A IA ainda escreve o gancho, porque ele ajuda a avaliar o trecho, mas ele não vai para o vídeo. Quem quiser escreve um em "Frase na tela", na revisão.
+
 ## Em aberto
 
 **D13. Origem dos direitos sobre conteúdo de terceiros.** "Conteúdo gringo" e "em alta" só entram com autorização. Precisa do usuário.

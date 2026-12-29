@@ -93,14 +93,16 @@ def save(
              json.dumps(rejected, ensure_ascii=False), now()),
         )  # fmt: skip
         for position, clip in enumerate(clips, 1):
+            # O vídeo começa só com a legenda (D74). A frase na tela é escrita na revisão.
+            said = clip["texts"] and clip["texts"] | {"hook": ""}
             db.execute(
                 """INSERT INTO clips (id, selection_id, position, start_s, end_s, kind, title, hook,
                        reason, risks, scores_json, text, texts_json, style)
                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (uuid.uuid4().hex, selection_id, position, clip["start"], clip["end"],
-                 clip["kind"], clip["title"], clip["hook"], clip["reason"], clip["risks"],
+                 clip["kind"], clip["title"], "", clip["reason"], clip["risks"],
                  json.dumps(clip["scores"]), clip["text"],
-                 json.dumps(clip["texts"], ensure_ascii=False) if clip["texts"] else None, style),
+                 json.dumps(said, ensure_ascii=False) if said else None, style),
             )  # fmt: skip
 
 

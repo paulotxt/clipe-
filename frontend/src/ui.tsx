@@ -120,7 +120,7 @@ export const STYLES: [Clip["style"], string, string][] = [
   ["palavra", "Palavra", "Uma palavra grande por vez"],
   ["etiqueta", "Etiqueta", "Faixa escura atrás da frase; lê bem sobre jogo"],
   ["neon", "Neon", "Brilho rosa, com a palavra falada em ciano"],
-  ["sem", "Sem legenda", "Para vídeo que já tem legenda. Tira também o gancho"],
+  ["sem", "Sem legenda", "Para vídeo que já tem legenda. Tira também a frase na tela"],
 ];
 /** Liga a procura por jogadas sem fala. */
 export function Plays({ value, onChange }: { value: boolean; onChange: (value: boolean) => void }) {

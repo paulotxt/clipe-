@@ -345,7 +345,6 @@ def _write_clips(data: dict[str, Any], target: Path) -> None:
             f"=== {clip['position']}. {clip['title']}",
             f"Tempo: {_clock(clip['start'])} a {_clock(clip['end'])} "
             f"({clip['end'] - clip['start']:.0f} s), {clip['kind']}",
-            f"Gancho: {clip['hook']}",
             f"Por quê: {clip['reason']}",
             f"Conferir: {clip['risks'] or 'nada apontado'}",
             f"Notas estimadas: {scores}",

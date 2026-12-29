@@ -69,7 +69,7 @@ Estilo da legenda: `--estilo pulo` (padrão em projeto novo), `cascata`, `impact
 
 Ao lado de cada vídeo sai um arquivo `textos.txt` com título, descrição e hashtags para YouTube e TikTok.
 
-Vídeo em outro idioma sai com legenda, gancho e textos em português. O áudio não muda.
+Vídeo em outro idioma sai com legenda e textos em português. O áudio não muda.
 
 Gerar de novo os vídeos de um projeto, sem gastar IA. O código aparece no fim do comando anterior:
 

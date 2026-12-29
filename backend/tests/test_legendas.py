@@ -328,6 +328,9 @@ def test_fila_traduz_e_troca_de_estilo(settings, db, long_video, monkeypatch):
     first = render()
     made = first["plan"]
     assert made["captions"]["translated"] and made["captions"]["look"]["strong"] == "color"
+    # O vídeo começa só com a legenda: o gancho da IA não vai para a tela.
+    assert found["hook"] == found["texts"]["hook"] == made["captions"]["hook"] == ""
+    assert "gancho," not in subtitles.build(made).split("[Events]")[1]
     assert {w[0] for w in made["captions"]["words"]} == {"frase", "em", "português"}
     monkeypatch.setattr(framing, "shots", lambda *a: pytest.fail("não procura rostos de novo"))
     second = render(style="destaque")

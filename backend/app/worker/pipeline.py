@@ -133,7 +133,6 @@ def _select(
         clips.append(
             {"start": start, "end": end, "kind": clip.kind,
              "title": extra["youtube"]["title"] if extra else clip.title,
-             "hook": extra["hook"] if extra else clip.hook,
              "reason": clip.reason, "risks": clip.risks, "scores": clip.scores,
              "text": text, "texts": extra}
         )  # fmt: skip
@@ -207,7 +206,6 @@ def _write_plays(
     return [
         {"start": play.start, "end": play.end, "kind": plays.KIND,
          "title": extra["youtube"]["title"] if extra else play.title,
-         "hook": extra["hook"] if extra else play.hook,
          "reason": play.reason, "risks": plays.RISK, "scores": {"jogada": play.score},
          "text": " ".join(x.text for x in own) or play.seen, "texts": extra}
         for play, own, extra in zip(action, said, chooser.write(pieces, language), strict=True)

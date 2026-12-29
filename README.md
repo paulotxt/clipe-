@@ -14,7 +14,7 @@ Transforma um vídeo longo em cortes verticais com legenda animada, prontos para
    - podcast e entrevista: segue o rosto de quem aparece;
    - sem câmera nem rosto claro: imagem inteira com fundo desfocado.
 5. **Põe legenda animada** em português, mesmo quando o vídeo é em outro idioma. O áudio não muda.
-6. **Escreve** gancho, título, descrição e hashtags.
+6. **Escreve** título, descrição e hashtags.
 7. **Mostra tudo para você revisar:** corrigir a legenda, ajustar o início e o fim, tirar uma fala, trocar o estilo.
 8. **Gera o vídeo final** em 1080×1920, só depois de aprovado.
 

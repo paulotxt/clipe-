@@ -106,8 +106,8 @@ function Editor({ clip, fault, reload, workerOn }: {
       <fieldset disabled={busy} className="min-w-0 space-y-6">
         <legend className="sr-only">Edição do corte</legend>
         <Captions clip={clip} lines={draft.lines} video={video} onChange={(lines) => change({ lines })} />
-        <Panel title="Gancho" note="Frase que aparece nos primeiros 4 segundos. Vazio: sem gancho.">
-          <input aria-label="Gancho" maxLength={70} value={draft.hook ?? clip.hook} onChange={(e) => change({ hook: e.target.value })} className={FIELD} />
+        <Panel title="Frase na tela" note="Opcional. Aparece em uma caixa nos primeiros 4 segundos. Vazio: só a legenda.">
+          <input aria-label="Frase na tela" maxLength={70} value={draft.hook ?? clip.hook} onChange={(e) => change({ hook: e.target.value })} className={FIELD} />
         </Panel>
         <Range clip={clip} start={draft.start ?? clip.start} end={draft.end ?? clip.end} onChange={change} />
         <Panel title="Visual"><div className="space-y-6">
