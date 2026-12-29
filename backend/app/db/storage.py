@@ -23,6 +23,13 @@ KINDS = {
     "audio": "Áudio de trabalho, refeito se precisar",
     "deleted": "Restos de projetos apagados",
 }
+FOLDERS = {  # Só para mostrar: nada aqui entra na limpeza.
+    "avaliacao": "Vídeos de avaliação; o Clipper nunca apaga",
+    "janela": "Janela do programa; o cache é limpo ao abrir",
+    "copias": "Cópias de segurança",
+    "ia": "Respostas da IA, para não gastar de novo",
+    "logs": "Registros de funcionamento",
+}
 LIVE = "('pending', 'sending', 'processing', 'uncertain')"
 
 
@@ -61,6 +68,10 @@ def view(settings: Settings, db: sqlite3.Connection) -> Row:
     return {
         "free": shutil.disk_usage(folder).free,
         "total": size(folder),
+        "folders": [
+            {"folder": key, "name": name, "bytes": size(folder / key)}
+            for key, name in FOLDERS.items()
+        ],
         "projects": sorted(each, key=lambda p: -p["bytes"]),
         "cleanable": {"groups": groups, "bytes": sum(i.size for i in items), "token": token(items)},
     }

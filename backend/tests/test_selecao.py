@@ -282,6 +282,10 @@ def test_estimativa_acima_do_teto_nao_gasta_nada(settings, db, long_video):
     worker.run_one(settings, lambda name: Speech(), FakeAI())
     row = jobs.get(db, job)
     assert (row["status"], row["error_code"]) == ("failed", "over_budget")
+    assert (
+        re.search(r"US\$ \d+,\d\d", row["message"])
+        and "." not in row["message"].split("US$")[1][:6]
+    )
     assert row["ai_estimate_usd"] > 0.05 and selections.spent(db, job) == 0
 
 
@@ -353,6 +357,85 @@ def test_erros_do_claude_viram_mensagem_clara(fake_claude, reply, code):
     with pytest.raises(AIError) as error:
         ask(fake_claude(f"print({reply!r}); sys.exit(1)"))
     assert error.value.code == code and error.value.cost_usd == 0.02
+
+
+ACCESS = [
+    {"subtype": "success", "is_error": True, "result": "Not logged in · Please run /login"},
+    {"subtype": "success", "is_error": True, "api_error_status": 401},
+    {"subtype": "success", "is_error": True, "result": "Invalid API key · Fix external API key"},
+]
+
+
+@pytest.mark.parametrize("reply", ACCESS)
+def test_acesso_recusado_com_login_valido_aponta_a_atualizacao(fake_claude, reply):
+    ai = fake_claude(
+        "if sys.argv[1]=='auth': print('{\"loggedIn\": true}'); sys.exit(0)\n"
+        f"print({json.dumps(reply | {'total_cost_usd': 0})!r}); sys.exit(1)"
+    )
+    with pytest.raises(AIError) as error:
+        ask(ai)
+    assert error.value.code == "ai_access_changed"
+    assert "atualização" in error.value.message and "terminal" not in error.value.message
+
+
+def test_opcao_que_sumiu_nao_vira_falha_de_internet(fake_claude):
+    ai = fake_claude("print(\"error: unknown option '--tools'\", file=sys.stderr); sys.exit(1)")
+    with pytest.raises(AIError) as error:
+        ask(ai)
+    assert error.value.code == "ai_outdated" and "atualização" in error.value.message
+
+
+GOOD = {"loggedIn": True, "authMethod": "claude.ai", "subscriptionType": "max", "email": "a@b.c"}
+
+
+@pytest.fixture
+def checked(fake_claude):
+    def run(status=GOOD, drop="", version="9.9.9 (Claude Code)"):
+        shown = "\n".join(f"  {o}  texto" for o in provider.OPTIONS if o != drop)
+        return fake_claude(
+            f"a=sys.argv[1:]\nstatus={json.dumps(status)!r}\n"
+            f"if a==['--version']: print({version!r}); sys.exit(0 if {bool(version)} else 1)\n"
+            f"if a==['--help']: print({shown!r}); sys.exit(0)\n"
+            "assert a==['auth','status','--json'], a\n"
+            "print(status); sys.exit(0 if json.loads(status).get('loggedIn') else 1)"
+        ).check()
+
+    return run
+
+
+def test_conferencia_do_claude_nao_gasta_ia_nem_mostra_o_email(checked):
+    found = checked()
+    assert (found.state, found.version) == ("ok", "9.9.9")
+    assert "Max" in found.message and "a@b.c" not in str(found)
+
+
+@pytest.mark.parametrize(
+    ("change", "state", "text"),
+    [
+        ({"status": {"loggedIn": False, "authMethod": "none"}}, "off", "não está conectado"),
+        ({"status": GOOD | {"authMethod": "api_key"}}, "warn", "cobrado"),
+        ({"status": {}}, "warn", "login"),
+        ({"drop": "--json-schema"}, "warn", "--json-schema"),
+        ({"version": ""}, "off", "não abriu"),
+    ],
+)
+def test_conferencia_do_claude_explica_o_problema(checked, change, state, text):
+    found = checked(**change)
+    assert found.state == state and text in found.message
+
+
+def test_conferencia_sem_claude_e_todas_as_opcoes_usadas(tmp_path, monkeypatch, fake_claude):
+    ai = fake_claude(
+        "print(json.dumps({'type':'result','subtype':'success','structured_output':sys.argv[1:]}))"
+    )
+    used = set(ask(ai).data)
+    pictures = ai.ask("opus", "s", "p", prompts.FIND_SCHEMA, 1.0, lambda: None, [b"x"]).data
+    used |= set(pictures)
+    assert {a for a in used if a.startswith("-") and a != "-p"} | {"--print"} == set(
+        provider.OPTIONS
+    )
+    monkeypatch.setattr(provider.shutil, "which", lambda name: None)
+    assert ClaudeCode(tmp_path).check().state == "off"
 
 
 def test_sem_claude_instalado_fica_indisponivel(tmp_path, monkeypatch):

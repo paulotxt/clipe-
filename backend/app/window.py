@@ -1,6 +1,7 @@
 """O Clipper como programa do Windows: janela própria pelo Edge, que já vem no sistema."""
 
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -9,6 +10,19 @@ from pathlib import Path
 from app.core.config import ROOT, load_settings
 from app.core.errors import ClipperError
 
+CACHE_BYTES = 50 * 1024**2  # Limite do cache de páginas e vídeos.
+CACHES = (  # Só o que o Edge refaz sozinho. Preferências e dados da tela ficam em outros lugares.
+    "component_crx_cache",
+    "extensions_crx_cache",
+    "GrShaderCache",
+    "ShaderCache",
+    "GPUPersistentCache",
+    "Default/Cache",
+    "Default/Code Cache",
+    "Default/GPUCache",
+    "Default/DawnGraphiteCache",
+    "Default/DawnWebGPUCache",
+)
 ICON = Path(__file__).with_name("icone.ico")
 SHORTCUT = (
     "$s = (New-Object -ComObject WScript.Shell).CreateShortcut("
@@ -31,7 +45,8 @@ def show(url: str, profile: Path) -> None:
     """Perfil separado: não mistura com o Edge do usuário, e dá para saber se a janela fechou."""
     subprocess.Popen(
         [str(edge()), f"--app={url}", f"--user-data-dir={profile}", "--window-size=1280,900",
-         "--no-first-run", "--no-default-browser-check", "--disable-background-mode"],
+         "--no-first-run", "--no-default-browser-check", "--disable-background-mode",
+         f"--disk-cache-size={CACHE_BYTES}"],
     )  # fmt: skip
 
 
@@ -44,6 +59,13 @@ def is_open(profile: Path) -> bool:
     except PermissionError:
         return True
     return False
+
+
+def clear_cache(profile: Path) -> None:
+    if is_open(profile):
+        return
+    for name in CACHES:
+        shutil.rmtree(profile / name, ignore_errors=True)
 
 
 def wait_close(profile: Path, seconds_to_open: float = 30) -> None:

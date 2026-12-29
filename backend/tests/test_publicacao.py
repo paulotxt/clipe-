@@ -357,8 +357,7 @@ def test_token_vencido(linked, settings, fake, clip_id):
         db.execute("UPDATE publications SET next_check_at = '2020'")
     send(settings)
     assert linked.get("/api/accounts").json()["youtube"]["state"] == "reconnect"
-    shown = linked.get(f"/api/clips/{clip_id}/publish").json()
-    assert "Conecte" in shown["problem"]
+    assert not linked.get(f"/api/clips/{clip_id}/publish").json()["connected"]
     assert last(linked)["status"] == "processing"  # Não inventa resultado.
     fake.valid = {"refresh-1"}
     login(linked)

@@ -11,8 +11,11 @@ QUIET = 4.0  # LUFS abaixo do alvo.
 
 
 def warnings(path: Path, seconds: float, target_lufs: float, ctx: ProgressSink) -> list[str]:
-    black = _spans(path, "v", f"scale=160:-2,blackdetect=d={BLACK}:pic_th=0.9:pix_th=0.1",
-                   "black", seconds, ctx)  # fmt: skip
+    # O blackdetect marca todo quadro preto: a duração mínima dele só vale para o log.
+    # Limiar baixo: jogo escuro não é tela preta.
+    dark = _spans(path, "v", "scale=160:-2,blackdetect=pic_th=0.9:pix_th=0.03",
+                  "black", seconds, ctx)  # fmt: skip
+    black = [(a, b) for a, b in dark if b - a >= BLACK - 0.001]  # Os tempos vêm arredondados.
     silent = _spans(path, "a", f"silencedetect=n=-50dB:d={SILENCE}", "silence", seconds, ctx)
     found = [f"Tela preta de {_clock(a)} a {_clock(b)}." for a, b in black]
     found += [f"Sem som de {_clock(a)} a {_clock(b)}." for a, b in silent]

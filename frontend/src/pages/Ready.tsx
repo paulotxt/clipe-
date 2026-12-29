@@ -83,11 +83,10 @@ function Item({ clip }: { clip: Clip }) {
     <div className="min-w-0 space-y-3">
       <h3 className="font-semibold">{clip.title}</h3>
       <p className="text-sm text-soft">{clip.project_name}, {clock(clip.version!.seconds)}. Sugestão: {clip.platform.name}. {clip.platform.why}</p>
+      {clip.youtube_marked_at && <p className="text-sm text-good">YouTube: você marcou como postado em {moment(clip.youtube_marked_at)}</p>}
       {clip.tiktok_marked_at && <p className="text-sm text-good">TikTok: você marcou como postado em {moment(clip.tiktok_marked_at)}</p>}
       {clip.tiktok_older_marked_at && <p className="text-sm text-warn">TikTok: você marcou outra versão deste corte como postada em {moment(clip.tiktok_older_marked_at)}</p>}
       <PostButtons clip={clip} />
-      <a href={`#/publicar/${clip.id}`} aria-label={`Publicar no YouTube: ${clip.title}`} className="mr-5 inline-block text-accent underline">Publicar no YouTube</a>
-      <a href={`#/tiktok/${clip.id}`} aria-label={`Postar no TikTok: ${clip.title}`} className="mr-5 inline-block text-accent underline">Postar no TikTok</a>
       <a href={`#/corte/${clip.id}`} className="inline-block text-accent underline">Abrir a revisão</a>
     </div>
   </li>;
@@ -97,16 +96,23 @@ export function FinalVideo({ clip }: { clip: Clip }) {
   const { busy, error, run } = useAction();
   return <div className="space-y-3">
     <div className="flex flex-wrap gap-2">
-      <a href={`${clip.final_url}&download=true`} className="rounded-lg bg-accent px-4 py-2 font-semibold text-black hover:brightness-110">Baixar vídeo final</a>
+      <a href={`${clip.final_url}&download=true`} className="rounded-lg border border-control px-4 py-2 font-semibold hover:bg-line">Baixar vídeo final</a>
       <Button disabled={busy} onClick={() => run(() => call("POST", `/clips/${clip.id}/folder`))}>Abrir pasta</Button>
     </div>
     <Fault text={error} />
   </div>;
 }
 
-/** Tudo o que se usa para postar à mão. */
+export const POST = "inline-block rounded-lg bg-accent px-4 py-2 text-center font-semibold text-black hover:brightness-110";
+
+/** O caminho para postar e, abaixo, o vídeo e os textos avulsos. */
 export function PostButtons({ clip }: { clip: Clip }) {
   return <div className="space-y-3">
+    <div className="flex flex-wrap gap-2">
+      <a href={`#/publicar/${clip.id}`} aria-label={`Postar no YouTube: ${clip.title}`} className={POST}>Postar no YouTube</a>
+      <a href={`#/tiktok/${clip.id}`} aria-label={`Postar no TikTok: ${clip.title}`} className={POST}>Postar no TikTok</a>
+      <a href="#/cronograma" className="rounded-lg border border-control px-4 py-2 font-semibold hover:bg-line">Cronograma</a>
+    </div>
     <FinalVideo clip={clip} />
     <div className="flex flex-wrap gap-2">
       <Copy text={clip.texts.youtube.title} label="Copiar título do YouTube" />

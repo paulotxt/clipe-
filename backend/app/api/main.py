@@ -1,9 +1,10 @@
 import json
+import mimetypes
 import sqlite3
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import replace
+from dataclasses import asdict, replace
 from typing import Any, Literal
 
 from fastapi import FastAPI, Request
@@ -15,6 +16,7 @@ from starlette.middleware.base import RequestResponseEndpoint
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app import sources
+from app.analysis.provider import ClaudeCode
 from app.api import care
 from app.api import publish as publish_routes
 from app.api import review as review_routes
@@ -30,6 +32,14 @@ from app.publishing.google import Offline
 from app.transcription import transcriber
 
 WORKER_TIMEOUT = 15
+PROTECTION = {
+    # `data:` é só o ícone da aba. Nada de script ou estilo escrito dentro da página.
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+    "base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+}
+mimetypes.add_type("image/webp", ".webp")  # O Python 3.12 não conhece, e com nosniff isso conta.
 
 
 class Rights(BaseModel):
@@ -100,24 +110,29 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         migrate(config.db_path)
         yield
 
-    app = FastAPI(title="Clipper", lifespan=lifespan)
+    app = FastAPI(
+        title="Clipper", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None
+    )
     # Impede que um site aberto no navegador alcance a API trocando o DNS para 127.0.0.1.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
 
     @app.middleware("http")
     async def same_origin(request: Request, call_next: RequestResponseEndpoint) -> Response:
         """Outro site aberto no navegador não pode aprovar nem mudar nada por aqui."""
+        response = _foreign(request) or await call_next(request)
+        response.headers.update(PROTECTION)
+        if not request.url.path.startswith("/assets/"):
+            response.headers.setdefault("Cache-Control", "no-cache")
+        return response
+
+    def _foreign(request: Request) -> Response | None:
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
             site = request.headers.get("sec-fetch-site", "same-origin")
             foreign = origin is not None and origin != f"http://{request.headers.get('host')}"
             if foreign or site not in ("same-origin", "none"):
                 return _error(403, "foreign_origin", "Pedido recusado: veio de outro site.")
-        response = await call_next(request)
-        response.headers["Content-Security-Policy"] = "frame-ancestors 'none'"
-        if not request.url.path.startswith("/assets/"):
-            response.headers.setdefault("Cache-Control", "no-cache")
-        return response
+        return None
 
     app.state.settings = config
     app.state.login, app.state.login_error = None, ""
@@ -214,6 +229,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "whisper_model": transcriber.choose_model(config.whisper_model),
             "rights": projects.RIGHTS_TEXT,
         }
+
+    @app.get("/api/ai")
+    def check_ai() -> dict[str, str]:
+        """Conferência do Claude Code, sem gastar IA."""
+        return asdict(ClaudeCode(config.data_dir / "ia").check())
 
     @app.post("/api/pick-file")
     def pick_file() -> dict[str, str | None]:

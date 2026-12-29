@@ -5,7 +5,7 @@ from app.core.media import ProgressSink
 
 
 class SourceAdapter(Protocol):
-    """Uma origem de vídeo. Para criar outra, implemente isto e inclua em `app.sources.ADAPTERS`."""
+    """Uma origem de vídeo. Para criar outra, implemente isto e inclua em `app.sources.adapters`."""
 
     kind: str
 

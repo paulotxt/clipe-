@@ -28,9 +28,11 @@ def posts(db: sqlite3.Connection) -> list[Row]:
         """SELECT v.final_sha256 AS sha, v.plan_json, c.title, c.kind, p.name AS project_name,
                (SELECT marked_at FROM tiktok_marks m
                 WHERE m.final_sha256 = v.final_sha256) AS tiktok_at,
-               (SELECT coalesce(publish_at, finished_at, s.created_at) FROM publications s
+               coalesce((SELECT coalesce(publish_at, finished_at, s.created_at) FROM publications s
                 WHERE s.final_sha256 = v.final_sha256 AND s.status IN ('processing', 'sent')
-                ORDER BY s.created_at DESC LIMIT 1) AS youtube_at
+                ORDER BY s.created_at DESC LIMIT 1),
+                (SELECT marked_at FROM youtube_marks m
+                 WHERE m.final_sha256 = v.final_sha256)) AS youtube_at
            FROM clip_versions v JOIN clips c ON c.id = v.clip_id
            JOIN selections s ON s.id = c.selection_id JOIN projects p ON p.id = s.project_id
            WHERE v.final_sha256 IS NOT NULL AND (

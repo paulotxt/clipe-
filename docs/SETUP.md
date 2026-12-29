@@ -50,7 +50,10 @@ Se o ícone não funcionar, use `Abrir Clipper.cmd`. Uma janela preta liga o pro
 1. **Novo projeto:** escolha o vídeo, declare os direitos e clique em "Encontrar cortes".
 2. **Revisar:** assista, corrija o que quiser, salve e aprove. Em "Tirar fala", clique nas palavras que devem sair do vídeo.
 3. **Gerar vídeo final** e, em **Publicações**, baixe o vídeo e copie os textos.
-4. **TikTok:** em Publicações, "Postar no TikTok" mostra o passo a passo. Quem posta é você.
+4. **Postar:** no corte pronto ou em Publicações, use "Postar no YouTube" ou "Postar no TikTok". A tela traz o vídeo, os textos para copiar e o botão que abre o site. Quem posta é você; depois, clique em "Já postei". Com o YouTube conectado, o Clipper envia por você. Na primeira vez, os sites pedem login: a janela do Clipper não usa os logins do seu navegador.
+5. **Cronograma:** distribui os cortes prontos por dia e mostra quando é hora de postar. É um lembrete, não envia nada.
+
+**Zoom:** segure Shift ou Ctrl e gire a roda do mouse. Para cima aumenta, para baixo diminui, e Ctrl+0 volta ao normal.
 
 ## Usar pelo terminal
 Transcrever, escolher os melhores trechos e gerar uma prévia vertical de cada um. Usa o seu Claude Code, que precisa estar conectado:
@@ -102,7 +105,7 @@ Em **Desempenho**, anote a data e as visualizações de cada vídeo. Com 8 víde
 Em **Configurações**, "Limpar" apaga só o que dá para refazer e mostra antes o que vai sair. Para apagar um projeto inteiro, abra o projeto. Nada disso vai para a Lixeira. O arquivo que você escolheu no computador nunca é tocado; já o vídeo baixado de um link sai junto com o projeto.
 
 ## Cópia de segurança
-O Clipper copia o banco uma vez por dia, ao abrir, em `data/copias`, e guarda as 10 últimas. Em **Configurações** dá para salvar outra em um HD externo. Ela tem projetos, textos, aprovações, envios e números; não tem vídeos nem transcrições.
+O Clipper faz uma cópia por dia, ao abrir, em `data/copias`, e guarda as 10 últimas. Em **Configurações**, "Escolher segunda pasta" faz o mesmo em outro lugar, como um HD externo. Se o HD estiver desligado, a tela avisa e a cópia sai na próxima vez que você abrir. "Salvar cópia em outra pasta" faz uma avulsa. Toda cópia nova tem projetos, textos, aprovações, envios, números e transcrições, mas não os vídeos.
 
 Para voltar a uma cópia, feche o Clipper e rode, com o caminho do arquivo:
 
@@ -110,7 +113,7 @@ Para voltar a uma cópia, feche o Clipper e rode, com o caminho do arquivo:
 .\clipper.cmd restaurar "D:\clipper-2026-12-27-100000.db"
 ```
 
-Os cortes voltam sem aprovação, e o que estava na fila de envio vira "Incerto". Envios feitos depois da cópia não aparecem no histórico: confira no YouTube antes de enviar de novo. Vídeo que a limpeza apagou depois da cópia não volta: edite o corte e salve para refazer. Projeto apagado depois da cópia volta à lista, mas sem os arquivos: apague de novo. O banco anterior fica guardado em `data/copias`.
+Os cortes voltam sem aprovação, e o que estava na fila de envio vira "Incerto". Envios feitos depois da cópia não aparecem no histórico: confira no YouTube antes de enviar de novo. Vídeo que a limpeza apagou depois da cópia não volta: edite o corte e salve para refazer. Projeto apagado depois da cópia volta à lista, com a transcrição, mas sem os vídeos: apague de novo. Transcrição que falta no computador volta; a que existe não é trocada. O banco anterior fica guardado em `data/copias`.
 
 ## Ajustes opcionais
 Variáveis de ambiente: `CLIPPER_WHISPER_MODEL`, `CLIPPER_AI_MODEL`, `CLIPPER_AI_BUDGET_USD`, `CLIPPER_DATA_DIR`, `CLIPPER_PORT`, `CLIPPER_MAX_DOWNLOAD_GB`, `CLIPPER_MAX_DOWNLOAD_MINUTES`.

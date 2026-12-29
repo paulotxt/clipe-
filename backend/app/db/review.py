@@ -135,6 +135,8 @@ def ready(db: sqlite3.Connection) -> list[Row]:
     """Aprovados com o vídeo final pronto, de todos os projetos."""
     rows = db.execute(
         """SELECT clips.id, projects.name, marked_at,
+               (SELECT y.marked_at FROM youtube_marks y
+                WHERE y.final_sha256 = clip_versions.final_sha256) AS youtube_mark,
                (SELECT max(marked_at) FROM tiktok_marks m WHERE m.clip_id = clips.id) AS any_mark
            FROM approvals
            JOIN clip_versions ON clip_versions.id = version_id
@@ -148,6 +150,7 @@ def ready(db: sqlite3.Connection) -> list[Row]:
         view(db, get(db, row["id"]))
         | {
             "project_name": row["name"],
+            "youtube_marked_at": row["youtube_mark"],
             "tiktok_marked_at": row["marked_at"],
             "tiktok_older_marked_at": None if row["marked_at"] else row["any_mark"],
         }

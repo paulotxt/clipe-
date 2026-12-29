@@ -144,6 +144,36 @@ def test_avisa_tela_preta_silencio_e_som_baixo(tmp_path):
     assert len(checks.warnings(path, 4, -14, NoCancel())) == 2  # Mudo não é "baixo".
 
 
+def black_warnings(tmp_path, picture: str) -> list[str]:
+    path = tmp_path / "preto.mp4"
+    ffmpeg("-f", "lavfi", "-i", picture, "-f", "lavfi", "-i", "sine=440:d=4", "-pix_fmt",
+           "yuv420p", "-shortest", str(path))  # fmt: skip
+    return [w for w in checks.warnings(path, 4, -30, NoCancel()) if w.startswith("Tela preta")]
+
+
+@pytest.mark.parametrize(
+    ("frames", "found"),
+    [
+        ("eq(n,30)", 0),
+        ("between(n,30,35)", 0),  # 0,2 s
+        ("between(n,30,41)", 0),  # 0,4 s
+        ("gte(n,118)", 0),  # Só os últimos quadros, sem fim informado.
+        ("between(n,30,44)", 1),  # 0,5 s
+        ("between(n,30,89)", 1),  # 2 s
+        ("gte(n,60)", 1),
+    ],
+)
+def test_so_avisa_tela_preta_de_meio_segundo_ou_mais(tmp_path, frames, found):
+    box = f"drawbox=enable='{frames}':color=black:t=fill"
+    assert len(black_warnings(tmp_path, f"testsrc2=s=108x192:r=30:d=4,{box}")) == found
+
+
+@pytest.mark.parametrize(("light", "found"), [(16, 1), (28, 0), (32, 0)])
+def test_jogo_escuro_nao_e_tela_preta(tmp_path, light, found):
+    picture = f"color=black:s=108x192:r=30:d=4,geq=lum={light}:cb=128:cr=128"
+    assert len(black_warnings(tmp_path, picture)) == found
+
+
 def test_pausa_e_fala_tirada_viram_um_corte_so():
     assert plan._union([(5, 6), (1, 2), (1.5, 3), (3, 4)]) == [(1, 4), (5, 6)]
     assert plan._union([(1, 5), (2, 3)]) == [(1, 5)]

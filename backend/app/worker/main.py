@@ -8,6 +8,8 @@ import sqlite3
 import sys
 import threading
 import time
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
 
 from app.analysis.provider import ClaudeCode, Provider
 from app.core.config import Settings, load_settings
@@ -15,7 +17,7 @@ from app.core.errors import Cancelled, ClipperError
 from app.core.files import clean_stale_temps
 from app.core.process import kill_children_on_exit
 from app.db import jobs, versions
-from app.db.database import connect, migrate
+from app.db.database import connect, migrate, transaction
 from app.publishing import sender
 from app.transcription.transcriber import Engine, WhisperEngine
 from app.worker import pipeline
@@ -23,6 +25,8 @@ from app.worker.context import JobContext
 from app.worker.lock import WorkerLock
 
 FORMAT = logging.Formatter("%(asctime)s %(levelname)s %(message)s")
+LOG_BYTES = 2 * 1024**2  # Por arquivo; fica também o anterior.
+FINISH_WAITS = (1, 2, 4, 8)  # Segundos entre as tentativas de encerrar a tarefa.
 log = logging.getLogger("clipper.worker")
 
 
@@ -38,6 +42,13 @@ class EngineCache:
         return self._engine
 
 
+def log_file(path: Path) -> logging.Handler:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handler = RotatingFileHandler(path, maxBytes=LOG_BYTES, backupCount=1, encoding="utf-8")
+    handler.setFormatter(FORMAT)
+    return handler
+
+
 def run_one(
     settings: Settings, make_engine: pipeline.EngineFactory, provider: Provider | None = None
 ) -> bool:
@@ -47,14 +58,36 @@ def run_one(
     if job is None:
         return False
     folder = settings.project_dir(job["project_id"])
-    clean_stale_temps(folder) if folder.exists() else None
-    (folder / "logs").mkdir(parents=True, exist_ok=True)
-    handler = logging.FileHandler(folder / "logs" / "pipeline.log", encoding="utf-8")
-    handler.setFormatter(FORMAT)
+    try:
+        clean_stale_temps(folder) if folder.exists() else None
+        handler = log_file(folder / "logs" / "pipeline.log")
+    except OSError as exc:
+        log.warning("projeto %s sem gravação: %s", job["project_id"], exc)
+        message = (
+            "Não consegui gravar na pasta do projeto. Veja se há espaço no disco e se a pasta "
+            f"permite gravação, e retome: {folder}"
+        )
+        _finish(settings, job, "failed", message, "folder_unwritable")
+        return True
     project_log = logging.getLogger(f"clipper.project.{job['project_id']}")
     project_log.setLevel(logging.INFO)
     project_log.propagate = False
     project_log.addHandler(handler)
+    try:
+        _run(settings, job, project_log, make_engine, provider)
+    finally:  # Aberto, ele impediria a troca do arquivo de log no Windows.
+        project_log.removeHandler(handler)
+        handler.close()
+    return True
+
+
+def _run(
+    settings: Settings,
+    job: sqlite3.Row,
+    project_log: logging.Logger,
+    make_engine: pipeline.EngineFactory,
+    provider: Provider | None,
+) -> None:
     ctx = JobContext(settings, job["id"], job["project_id"], project_log)
     project_log.info("início da tarefa %s (pid %s)", job["id"], os.getpid())
     try:
@@ -72,14 +105,26 @@ def run_one(
         status, code = "failed", "unexpected"
         message = "Algo inesperado falhou. Tente retomar; os detalhes estão no log do projeto."
         project_log.exception("falha inesperada")
-    with connect(settings.db_path) as db:
-        jobs.finish(db, job["id"], status, message, code)
-        if status == "done" and job["kind"] == "select" and job["render_json"]:
-            _queue_videos(db, job)
+    _finish(settings, job, status, message, code)
     project_log.info("fim: %s", status)
-    project_log.removeHandler(handler)
-    handler.close()
-    return True
+
+
+def _finish(
+    settings: Settings, job: sqlite3.Row, status: str, message: str, code: str | None
+) -> None:
+    """Insiste se o banco estiver ocupado: sem isto a tarefa ficaria "em andamento" para sempre."""
+    for wait in (*FINISH_WAITS, None):
+        try:
+            with connect(settings.db_path) as db, transaction(db):
+                jobs.finish(db, job["id"], status, message, code)
+                if status == "done" and job["kind"] == "select" and job["render_json"]:
+                    _queue_videos(db, job)
+            return
+        except sqlite3.OperationalError as exc:
+            if wait is None:
+                raise  # `work` devolve a tarefa à fila.
+            log.warning("não encerrei a tarefa %s, tento de novo: %s", job["id"], exc)
+            time.sleep(wait)
 
 
 def _queue_videos(db: sqlite3.Connection, job: sqlite3.Row) -> None:
@@ -89,6 +134,25 @@ def _queue_videos(db: sqlite3.Connection, job: sqlite3.Row) -> None:
         jobs.create(db, job["project_id"], order)
     except ClipperError:  # Nenhum corte escolhido, ou o usuário já pediu outra coisa.
         return
+
+
+def work(settings: Settings, make_engine: pipeline.EngineFactory, until_idle: bool) -> None:
+    """Atende a fila. Só com a trava exclusiva: o que estiver "em andamento" aqui se perdeu."""
+    lost = False
+    while True:
+        try:
+            if lost:
+                with connect(settings.db_path) as db:
+                    jobs.recover(db)
+                lost = False
+            if run_one(settings, make_engine):
+                continue
+            if until_idle:
+                return
+        except sqlite3.OperationalError as exc:  # Banco ocupado por mais de 15 s.
+            log.warning("banco ocupado: %s", exc)
+            lost = True
+        time.sleep(1)
 
 
 def _heartbeat(settings: Settings) -> None:
@@ -121,18 +185,13 @@ def main() -> int:
     if args.with_parent:
         threading.Thread(target=_leave_with_parent, daemon=True).start()
     settings = load_settings()
-    (settings.data_dir / "logs").mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.WARNING)
-    handler = logging.FileHandler(settings.data_dir / "logs" / "worker.log", encoding="utf-8")
-    handler.setFormatter(FORMAT)
-    log.addHandler(handler)
+    lock = WorkerLock(settings.data_dir)
+    if not lock.acquire():  # Outro worker já atende. O log é só dele: dois impedem a troca.
+        return 0
+    log.addHandler(log_file(settings.data_dir / "logs" / "worker.log"))
     log.setLevel(logging.INFO)
     log.propagate = False
-
-    lock = WorkerLock(settings.data_dir)
-    if not lock.acquire():
-        log.info("outro worker já está ligado; saindo")
-        return 0
     kill_children_on_exit()
     migrate(settings.db_path)
     with connect(settings.db_path) as db:
@@ -141,17 +200,9 @@ def main() -> int:
     threading.Thread(target=_heartbeat, args=(settings,), daemon=True).start()
     if not args.until_idle:  # O comando avulso não envia nada.
         threading.Thread(target=sender.loop, args=(settings,), daemon=True).start()
-    engines = EngineCache()
     try:
-        while True:
-            try:
-                if run_one(settings, engines):
-                    continue
-            except sqlite3.OperationalError as exc:  # Banco ocupado por mais de 15 s.
-                log.warning("banco ocupado: %s", exc)
-            if args.until_idle:
-                return 0
-            time.sleep(1)
+        work(settings, EngineCache(), args.until_idle)
+        return 0
     except KeyboardInterrupt:
         return 0
     finally:

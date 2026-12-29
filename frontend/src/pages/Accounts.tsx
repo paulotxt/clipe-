@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { call, moment, useAction, useApi, weight, type Settings, type Storage, type YouTube } from "../api";
-import { Button, Fault, Loading, Panel } from "../ui";
+import { call, moment, money, useAction, useApi, weight, type Backup, type Settings, type Storage, type YouTube } from "../api";
+import { Button, ClaudeStatus, Fault, Loading, Panel } from "../ui";
 import { MODELS } from "./NewProject";
 
 export function Accounts() {
@@ -71,9 +71,10 @@ export function Preferences({ workerOn }: { workerOn: boolean }) {
       <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-[auto_1fr]">
         {([["Pasta dos projetos", data.data_dir], ["Processamento", workerOn ? "Ligado" : "Desligado"],
           ["IA", `Sua conta do Claude. Padrão: ${MODELS[data.ai_model] ?? data.ai_model}`],
-          ["Teto por análise", `Equivalente a US$ ${data.ai_budget_usd.toFixed(2)}`],
+          ["Teto por análise", `Equivalente a US$ ${money(data.ai_budget_usd)}`],
           ["Transcrição", `Neste computador, modelo ${data.whisper_model}`]] as const).map(([name, value]) =>
           <div key={name} className="contents"><dt className="text-soft">{name}</dt><dd className="break-all">{value}</dd></div>)}
+        <div className="contents"><dt className="text-soft">Acesso à IA</dt><dd><ClaudeStatus /></dd></div>
       </dl>
     </Panel>}
     <Care />
@@ -109,6 +110,11 @@ function Care() {
             <a href={`#/projeto/${project.id}`} className="min-w-0 truncate text-accent underline">{project.name}</a>
             <span className="shrink-0">{weight(project.bytes)}</span></li>)}
         </ul>}
+        <div>
+          <h3 className="font-semibold">Pastas do programa</h3>
+          <ul className="mt-2 space-y-1 text-soft">{data.folders.map((item) => <li key={item.folder} className="flex justify-between gap-6">
+            <span>{item.name} <span className="text-sm">({item.folder})</span></span><span className="shrink-0">{weight(item.bytes)}</span></li>)}</ul>
+        </div>
         {cleanable.groups.length > 0
           ? <div className="space-y-3">
             <h3 className="font-semibold">Dá para limpar {weight(cleanable.bytes)}</h3>
@@ -121,11 +127,11 @@ function Care() {
         <Fault text={clean.error} />
       </div>
     </Panel>
-    <Panel title="Cópia de segurança" note="Guarda projetos, textos, aprovações, envios e números. Não inclui os vídeos nem as transcrições.">
+    <Panel title="Cópia de segurança" note="Guarda projetos, textos, aprovações, envios, números e transcrições. Não inclui os vídeos.">
       <div className="space-y-4">
         <p>{backup.last ? `Última cópia automática: ${moment(backup.last)}.` : "Ainda não há cópia automática."} O Clipper faz uma por dia, ao abrir, e guarda as 10 últimas.</p>
         <p className="break-all text-sm text-soft">Pasta: {backup.folder}</p>
-        <p className="text-soft">Ela fica neste mesmo disco. Para se proteger de um defeito nele, guarde outra em um HD externo.</p>
+        <SecondCopy second={backup.second} reload={reload} />
         <Button disabled={save.busy} onClick={() => save.run(async () => {
           setSaved("");
           const { path } = await call<{ path: string | null }>("POST", "/backup");
@@ -136,4 +142,27 @@ function Care() {
       </div>
     </Panel>
   </>;
+}
+
+function SecondCopy({ second, reload }: { second: Backup["second"]; reload: () => Promise<void> }) {
+  const { busy, error, run } = useAction();
+  const choose = () => run(async () => { await call("POST", "/backup/second"); await reload(); });
+  const stop = () => run(async () => {
+    if (!confirm("Parar a segunda cópia diária? As cópias já feitas ficam na pasta.")) return;
+    await call("DELETE", "/backup/second");
+    await reload();
+  });
+  return <div className="space-y-3 rounded-lg border border-line p-4">
+    <h3 className="font-semibold">Segunda cópia diária</h3>
+    {second ? <>
+      <p className="break-all">Pasta: {second.folder}</p>
+      <p className="text-soft">{second.last ? `Última: ${moment(second.last)}.` : "Ainda sem cópia."} Também uma por dia, ao abrir, com as 10 últimas.</p>
+      {second.error && <p role="status" className="break-words text-warn">{second.error}</p>}
+    </> : <p className="text-soft">A cópia acima fica neste mesmo disco. Para se proteger de um defeito nele, escolha uma pasta em um HD externo.</p>}
+    <div className="flex flex-wrap gap-2">
+      <Button disabled={busy} onClick={choose}>{busy ? "Aguarde…" : second ? "Trocar pasta" : "Escolher segunda pasta"}</Button>
+      {second && <Button disabled={busy} onClick={stop}>Parar</Button>}
+    </div>
+    <Fault text={error} />
+  </div>;
 }

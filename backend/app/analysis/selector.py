@@ -11,7 +11,7 @@ from typing import Any, Protocol
 
 from app.analysis import plays, prompts, texts
 from app.analysis.lines import Line
-from app.analysis.provider import EFFORT, MODEL_IDS, PRICES, AIError, Provider
+from app.analysis.provider import EFFORT, MODEL_IDS, PRICES, AIError, Provider, dollars
 from app.core.errors import ClipperError
 from app.core.files import read_json, write_json
 
@@ -267,8 +267,8 @@ class Selector:
             if cost > left:
                 raise ClipperError(
                     "budget_reached",
-                    f"Parei antes de passar do teto: restam US$ {max(left, 0):.2f} e o próximo "
-                    f"passo pede cerca de US$ {cost:.2f}. Aumente o teto e rode de novo.",
+                    f"Parei antes de passar do teto: restam {dollars(max(left, 0))} e o próximo "
+                    f"passo pede cerca de {dollars(cost)}. Aumente o teto e rode de novo.",
                 )
             call = self._ledger.open(purpose, cost)
             try:

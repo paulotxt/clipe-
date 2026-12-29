@@ -338,3 +338,47 @@ Modo viável: **postagem manual**. Para postar em público, o TikTok exige aprov
 - **Não testado:** os cinco em vídeo real falado em português e em celular.
 - Automático com câmera (D73): os 8 cortes de um gameplay real (4K, jogo escuro) gerados de novo e um quadro de cada olhado: rosto em cima, jogo embaixo, tela cheia. Foram pedidos como "Jogo com câmera", que usa a mesma busca; o caminho automático foi conferido por teste.
 - **Não testado:** automático em live com a câmera mudando de lugar no meio do corte, ou sem moldura (fundo recortado).
+- Postar à mão no YouTube e cronograma (D75): passou nos testes do backend e no fluxo do navegador, com textos copiados, link do site, montar o cronograma, "Já postei" e data vinda do cronograma no agendamento.
+- **Não testado:** a tela de envio do YouTube com login e uma postagem real, nas duas redes.
+
+## Melhorias da auditoria de 29/12/2026
+Uma etapa por vez, no ramo `melhorias-auditoria`, com o "ok" do usuário entre elas.
+
+| Etapa | Tema | Estado |
+|---|---|---|
+| 1 | Erros e confiabilidade (D76 a D79) | concluída, ok do usuário em 29/12/2026 |
+| 2 | Cópia de segurança e disco (D80 a D82) | concluída, ok do usuário em 29/12/2026 |
+| 3 | Claude Code (D83 e D84) | concluída, ok do usuário em 29/12/2026 |
+| 4 | Telas (D85 e D86) | concluída, ok do usuário em 29/12/2026 |
+| 5 | Testes no GitHub e documentos (D87) | pronta no computador em 29/12/2026; licença MIT (D88); falta comprovar no GitHub |
+| 6 | Auditorias | a fazer |
+
+### Evidências da Etapa 1
+- As quatro causas foram confirmadas no código. Antes da correção, falharam os testes de preto curto, jogo escuro, trava do log e proteção da API. Os de banco ocupado, pasta sem gravação e tamanho do log também falharam, mas em parte porque usam funções que ainda não existiam. Preto de verdade, com ou sem legenda, já passava e ficou como proteção.
+- 398 testes do backend (20 novos), `ruff`, `mypy`, `npm run build` e o fluxo do navegador no Edge passam. O fluxo agora também falha se a política de conteúdo bloquear algo.
+- Tela preta: 1 quadro, 0,2 s e 0,4 s não avisam; 0,5 s e 2 s avisam; jogo escuro não avisa. Com letra grande nos 13 estilos de legenda, o preto continua sendo avisado.
+- **Não testado:** gameplay escuro real; banco ocupado de verdade por mais de 15 s e disco cheio (só simulados).
+
+### Evidências da Etapa 2
+- 409 testes do backend (11 novos), `ruff`, `mypy`, `npm run build` e o fluxo do navegador passam. Os testes novos falharam antes, porque os recursos não existiam.
+- Restauração em pasta temporária: a transcrição que faltava voltou igual, byte a byte, mesmo com a pasta de dados em outro lugar; a que existia não foi trocada; cópia sem a tabela nova foi aceita.
+- HD desligado, simulado renomeando a pasta: avisou, não criou nada e copiou quando ela voltou. Arquivos do usuário na mesma pasta ficaram intactos.
+- Cache, com o Edge real em perfil de teste: aberto, nada saiu; fechado, o cache saiu, as preferências e o dado gravado pela página ficaram, e a janela abriu de novo.
+- **Não testado:** HD externo de verdade, a janela do Windows para escolher a pasta e a limpeza no perfil real, que acontece na próxima abertura.
+
+### Evidências da Etapa 3
+- 420 testes do backend (11 novos), `ruff`, `mypy`, `npm run build` e o fluxo do navegador passam. Os 11 falharam com o código antigo.
+- Conferência no Claude Code real (2.1.340): conectado, todas as opções achadas, 0,2 s, sem chamada de IA.
+- Modo `--bare` forçado no Claude Code real, sem chave: ele respondeu "Not logged in", custo zero, e o Clipper mostrou a mensagem da atualização.
+- **Não testado:** a mudança real de padrão, que ainda não aconteceu, e uma escolha de cortes com IA real depois desta etapa, para não gastar.
+
+### Evidências da Etapa 4
+- O teste do Playwright foi atualizado antes da tela e parou no primeiro ponto novo (14 estilos em vez de 4). Os pontos seguintes não chegaram a falhar um a um. A vírgula nas mensagens do backend foi testada junto com a correção.
+- Depois da mudança, o fluxo no Edge passa: 4 estilos e "Ver todos", escolhas lembradas, direitos e jogadas desmarcados, seções recolhidas com o valor no título, aviso da IA ao lado do vídeo com a página rolada (1280 x 800) e a mensagem do ícone.
+- 420 testes do backend, `ruff`, `mypy` e `npm run build` passam.
+- **Não testado:** a revisão com cortes reais, o Narrador e as larguras de 390 e 768 px, que são da Etapa 6.
+
+### Evidências da Etapa 5
+- Cópia limpa do projeto em pasta temporária, com bibliotecas instaladas do zero, sem Claude Code, sem modelos de transcrição e sem a tela montada: 420 testes, `ruff`, `mypy`, `npm run build`, o fluxo no Edge, `npm audit` e `pip-audit` passam. O pytest rodou em fuso UTC, como no GitHub. Os passos da tela e das auditorias foram lidos do próprio `testes.yml`.
+- As entidades de `ARCHITECTURE.md` batem com as tabelas de um banco novo.
+- **Não testado:** o fluxo na máquina do GitHub, inclusive o download do FFmpeg e a validação do arquivo pelo próprio GitHub. Só dá para comprovar depois de um envio.

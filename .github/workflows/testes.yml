@@ -1,0 +1,102 @@
+name: Testes
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # Para no primeiro comando que falhar.
+
+jobs:
+  testes:
+    # Windows: o projeto usa DPAPI, Edge e travas do sistema.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Pasta temporária com o caminho por extenso
+        run: |
+          mkdir -p "$RUNNER_TEMP/tmp"
+          echo "TEMP=$RUNNER_TEMP\\tmp" >> "$GITHUB_ENV"
+          echo "TMP=$RUNNER_TEMP\\tmp" >> "$GITHUB_ENV"
+
+      - name: FFmpeg 9.1, com o arquivo conferido
+        working-directory: ${{ runner.temp }}
+        env:
+          ARQUIVO: ffmpeg-9.1-full_build
+          SHA256: 1a86f2c8b51b4990ae9a0b0f8bd4f345f5c79389d293ac3fda128a58ec507b16
+        run: |
+          curl -fsSL --retry 3 -o ffmpeg.7z "https://github.com/GyanD/codexffmpeg/releases/download/9.1/$ARQUIVO.7z"
+          echo "$SHA256 *ffmpeg.7z" | sha256sum -c -
+          7z x -y ffmpeg.7z > /dev/null
+          echo "$RUNNER_TEMP\\$ARQUIVO\\bin" >> "$GITHUB_PATH"
+          "./$ARQUIVO/bin/ffmpeg.exe" -version
+
+      - name: Instalar o backend
+        working-directory: backend
+        run: uv sync --locked
+      - name: Ruff
+        working-directory: backend
+        run: uv run ruff check .
+      - name: Formatação
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: uv run ruff format --check .
+      - name: Mypy
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: uv run mypy
+      - name: Testes do backend
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: uv run pytest -q
+
+      - name: Instalar a tela
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm ci
+      - name: Montar a tela
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm run build
+      - name: Fluxo no Edge
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm test
+
+  # Separado: um aviso novo de segurança não esconde o resultado dos testes.
+  dependencias:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: npm audit
+        working-directory: frontend
+        run: npm audit
+      - name: pip-audit
+        if: ${{ !cancelled() }}
+        working-directory: backend
+        run: |
+          uv export --locked --no-emit-project --format requirements-txt -q -o "$RUNNER_TEMP/dependencias.txt"
+          uvx pip-audit -r "$RUNNER_TEMP/dependencias.txt" --disable-pip --require-hashes

@@ -14,7 +14,7 @@ from app import sources
 from app.analysis import lines as phrases
 from app.analysis import plays, selector, texts
 from app.analysis.prompts import MAX_CLIPS
-from app.analysis.provider import AIError, Provider
+from app.analysis.provider import AIError, Provider, dollars
 from app.core import media
 from app.core.errors import ClipperError
 from app.core.files import atomic_path, read_json, sha256, write_json
@@ -87,13 +87,13 @@ def _select(
         ctx.stage("jogadas", 0.85, 0.86, "Medindo o som e o movimento do vídeo")
         starts = plays.where(source, audio, lines, seconds, ctx)
     cost = chooser.estimate(lines, len(starts))
-    ctx.stage("análise", 0.86, 0.91, f"Estimativa da IA: US$ {cost:.2f}, teto US$ {budget:.2f}")
+    ctx.stage("análise", 0.86, 0.91, f"Estimativa da IA: {dollars(cost)}, teto {dollars(budget)}")
     with connect(ctx.settings.db_path) as db:
         db.execute("UPDATE jobs SET ai_estimate_usd = ? WHERE id = ?", (cost, ctx.job_id))
     if cost > ledger.left():
         raise ClipperError(
             "over_budget",
-            f"Não comecei: a estimativa é de US$ {cost:.2f} e restam US$ {ledger.left():.2f} do "
+            f"Não comecei: a estimativa é de {dollars(cost)} e restam {dollars(ledger.left())} do "
             "teto. Aumente o teto ou escolha um modelo mais econômico.",
         )
     result = chooser.run(lines)
@@ -141,7 +141,7 @@ def _select(
         selections.save(db, job, transcript["cache_key"], note, result.rejected, clips)
         used = selections.spent(db, ctx.job_id)
     ctx.log.info("análise: %s cortes, equivalente a US$ %.4f", len(clips), used)
-    return f"{note} Uso da IA: equivalente a US$ {used:.2f}."
+    return f"{note} Uso da IA: equivalente a {dollars(used)}."
 
 
 def _plays(

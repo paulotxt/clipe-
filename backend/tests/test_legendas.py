@@ -18,7 +18,7 @@ from app.analysis.lines import Line
 from app.core import media
 from app.db import jobs, projects, selections
 from app.editing import captions, framing, plan
-from app.render import exporter, subtitles
+from app.render import checks, exporter, subtitles
 from app.transcription import transcriber
 from app.worker import main as worker
 
@@ -110,6 +110,13 @@ def test_legenda_junto_do_som_depois_de_tirar_pausas(beeps, tmp_path):
     assert len(shown) == len(heard) == len(BEEPS)
     late = shown - heard  # A palavra surge até 0,1 s antes de ser ouvida, nunca depois.
     assert late.min() > -0.13 and late.max() < 0.05
+
+
+def test_legenda_nao_esconde_a_tela_preta(beeps, tmp_path):
+    made = make_plan(spoken(*[("PALAVRA", i, i + 0.9) for i in range(6)]), "pulo", seconds=6)
+    out = tmp_path / "preto.mp4"
+    exporter.render(beeps, media.probe(beeps), made, "preview", out, NoCancel())
+    assert "Tela preta de 0:00,0 a 0:06,0." in checks.warnings(out, 6, -14, NoCancel())
 
 
 def screens(made, tmp_path, step=0.5):

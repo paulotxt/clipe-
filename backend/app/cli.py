@@ -26,6 +26,10 @@ from app.editing import captions
 LAYOUTS = {"auto": "auto", "centro": "center", "desfocado": "blur", "camera": "camera"}
 
 
+def _amount(text: str) -> float:
+    return float(text.replace(",", "."))
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
@@ -46,7 +50,7 @@ def main() -> int:
         rights.add_argument("--autorizado", metavar="QUEM", help="tenho autorização; diga de quem")
         command.add_argument("--idioma", help="pt, en... Sem isto, detecta sozinho")
     select.add_argument("--modelo", choices=selections.MODELS, help="padrão: opus")
-    select.add_argument("--teto", type=float, metavar="US$", help="padrão: 2.50 por análise")
+    select.add_argument("--teto", type=_amount, metavar="US$", help="padrão: 2,50 por análise")
     select.add_argument(
         "--jogadas",
         action="store_true",
@@ -100,14 +104,17 @@ def main() -> int:
 
 
 def _backup(settings: Settings) -> None:
-    try:
-        backup.automatic(settings)
-    except (
-        ClipperError,
-        OSError,
-    ) as exc:  # Sem cópia ainda dá para trabalhar, mas o usuário precisa saber.
-        why = exc.message if isinstance(exc, ClipperError) else "Não consegui conferir as cópias."
-        print(f"Atenção: {why}", file=sys.stderr)
+    for copy in (backup.automatic, backup.automatic_second):
+        try:
+            copy(settings)
+        except (
+            ClipperError,
+            OSError,
+        ) as exc:  # Sem cópia ainda dá para trabalhar, mas o usuário precisa saber.
+            why = "Não consegui conferir as cópias."
+            if isinstance(exc, ClipperError):
+                why = exc.message
+            print(f"Atenção: {why}", file=sys.stderr)
 
 
 def _restore(settings: Settings, file: Path) -> int:
@@ -118,8 +125,13 @@ def _restore(settings: Settings, file: Path) -> int:
     if input("Digite RESTAURAR para continuar: ").strip() != "RESTAURAR":
         print("Nada mudou.")
         return 1
-    aside = backup.restore(settings, file)
+    aside, transcripts, failed = backup.restore(settings, file)
     print("Cópia restaurada. Antes de enviar de novo um vídeo, confira no YouTube e no TikTok.")
+    if transcripts:
+        print(f"Transcrições que faltavam e voltaram: {transcripts}.")
+    if failed:
+        print(f"Transcrições que não consegui gravar: {failed}. Veja o espaço no disco e restaure "
+              "a mesma cópia de novo.")  # fmt: skip
     if aside:
         print(f"O banco anterior ficou guardado em: {aside}")
     return 0
@@ -219,6 +231,7 @@ def _open(settings: Settings, own_window: bool = False) -> int:
         return False
 
     def window_life() -> None:
+        window.clear_cache(profile)
         if ready():
             window.show(url, profile)
             window.wait_close(profile)

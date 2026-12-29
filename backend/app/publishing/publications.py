@@ -12,7 +12,7 @@ from app.core.files import sha256
 from app.db import review
 from app.db.database import now, transaction
 from app.editing import content
-from app.publishing import accounts
+from app.publishing import accounts, marks, schedule
 
 Row = dict[str, Any]
 LIVE = ("pending", "sending")
@@ -40,16 +40,14 @@ def draft(settings: Settings, db: sqlite3.Connection, clip_id: str) -> Row:
     clip = review.get(db, clip_id)
     approved, account = review.approval(db, clip), accounts.get(db)
     title, description = _texts(clip)
-    state = accounts.view(settings, db)["state"]
-    if approved is None or not approved["final_path"]:
-        problem = "Aprove o corte e gere o vídeo final antes de publicar."
-    elif state != "connected":
-        problem = "Conecte o YouTube em Contas."
-    else:
-        problem = _text_problem(title, description)
+    final, problem = marks.final(db, clip)
     return {
         "clip_id": clip_id,
-        "problem": problem,
+        "problem": problem or _text_problem(title, description),
+        # Sem conexão, o usuário posta à mão com os mesmos textos.
+        "connected": accounts.view(settings, db)["state"] == "connected",
+        "planned_at": schedule.planned(db, clip_id, "youtube"),
+        **marks.seen(db, "youtube", clip_id, final),
         "already_sent": bool(
             approved
             and account
@@ -78,6 +76,8 @@ def create(settings: Settings, db: sqlite3.Connection, clip_id: str, order: Row)
         raise ClipperError("not_approved", shown["problem"], 409)
     if shown["problem"]:
         raise ClipperError("cannot_publish", shown["problem"], 409)
+    if not shown["connected"]:
+        raise ClipperError("cannot_publish", "Conecte o YouTube em Contas.", 409)
     if any(order[k] != shown[k] for k in ("version_id", "final_sha256", "texts_sha256")) or (
         order["channel_id"] != shown["channel"]["channel_id"]
     ):

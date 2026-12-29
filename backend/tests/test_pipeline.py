@@ -166,6 +166,79 @@ def test_fila_recupera_cancela_e_retoma(settings, db, video):
         jobs.create(db, project)
 
 
+class BusyDatabase:
+    """Banco ocupado nas primeiras `times` vezes em que o worker tenta encerrar a tarefa."""
+
+    def __init__(self, monkeypatch, times):
+        self.left, self.real = times, jobs.finish
+        monkeypatch.setattr(jobs, "finish", self)
+        monkeypatch.setattr(worker.time, "sleep", lambda _seconds: None)
+
+    def __call__(self, *args):
+        if self.left:
+            self.left -= 1
+            raise sqlite3.OperationalError("database is locked")
+        self.real(*args)
+
+
+def test_banco_ocupado_no_fim_nao_prende_a_tarefa(settings, db, video, monkeypatch):
+    project, job = add(db, video)
+    busy = BusyDatabase(monkeypatch, 2)
+    assert worker.run_one(settings, lambda name: FakeEngine())
+    assert busy.left == 0 and jobs.get(db, job)["status"] == "done"
+    assert jobs.active(db, project) is None
+
+
+def test_banco_ocupado_alem_do_limite_volta_para_a_fila(settings, db, video, monkeypatch):
+    _, job = add(db, video)
+    busy = BusyDatabase(monkeypatch, len(worker.FINISH_WAITS) + 1)
+    engine = FakeEngine()
+    worker.work(settings, lambda name: engine, until_idle=True)
+    assert busy.left == 0 and jobs.get(db, job)["status"] == "done"
+    assert engine.blocks == 1  # O que estava pronto foi aproveitado.
+
+
+def test_pasta_sem_gravacao_falha_so_aquela_tarefa(settings, db, video):
+    broken, job = add(db, video)
+    settings.project_dir(broken).parent.mkdir(parents=True, exist_ok=True)
+    settings.project_dir(broken).write_text("um arquivo no lugar da pasta")
+    _, other = add(db, video)
+    worker.work(settings, lambda name: FakeEngine(), until_idle=True)
+    row = jobs.get(db, job)
+    assert (row["status"], row["error_code"]) == ("failed", "folder_unwritable")
+    assert str(settings.project_dir(broken)) in row["message"]
+    assert jobs.get(db, other)["status"] == "done"
+
+
+def test_logs_tem_limite(settings, db, video, tmp_path):
+    handler = worker.log_file(tmp_path / "x.log")
+    line = logging.LogRecord("x", logging.INFO, "", 0, "a" * 1000, None, None)
+    for _ in range(7000):
+        handler.handle(line)
+    handler.close()
+    files = {p.name: p.stat().st_size for p in tmp_path.glob("x.log*")}
+    assert set(files) == {"x.log", "x.log.1"} and max(files.values()) <= 2 * 1024**2
+
+    project, _ = add(db, video)
+    log = settings.project_dir(project) / "logs" / "pipeline.log"
+    log.parent.mkdir(parents=True)
+    log.write_bytes(b"a" * (2 * 1024**2))
+    worker.run_one(settings, lambda name: FakeEngine())
+    assert log.stat().st_size < 10_000 and log.with_name("pipeline.log.1").is_file()
+    log.unlink()  # No Windows isto falharia se o worker ainda segurasse o arquivo.
+
+
+def test_worker_que_perde_a_trava_nao_abre_o_log(settings, monkeypatch):
+    """Dois programas com o mesmo arquivo aberto impediriam a troca do log no Windows."""
+    monkeypatch.setenv("CLIPPER_DATA_DIR", str(settings.data_dir))
+    monkeypatch.setattr(sys, "argv", ["worker", "--until-idle"])
+    lock = WorkerLock(settings.data_dir)
+    assert lock.acquire()
+    assert worker.main() == 0
+    lock.release()
+    assert not (settings.data_dir / "logs" / "worker.log").exists()
+
+
 def test_dois_workers_nunca_pegam_a_mesma_tarefa(settings, db, video):
     for _ in range(20):
         add(db, video)

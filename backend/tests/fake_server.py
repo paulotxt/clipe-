@@ -12,7 +12,8 @@ from conftest import ffmpeg
 from fake_google import CLIENT, FakeGoogle
 from test_selecao import FakeAI, Speech, clip, verdict
 
-from app.api import publish
+from app.analysis.provider import Check, ClaudeCode
+from app.api import care, publish
 from app.api.main import create_app
 from app.core.config import Settings
 from app.db.database import connect, migrate
@@ -22,7 +23,17 @@ from app.worker import main as worker
 
 def attend(settings: Settings) -> None:
     ai = FakeAI(
-        {"trechos": [clip(5, 80), clip(120, 200, titulo="Segundo corte")]},
+        {
+            "trechos": [
+                clip(
+                    5,
+                    80,
+                    riscos="O nome da pessoa dito aos 12 s pode ter sido ouvido errado, e o "
+                    "número de alunos citado depois precisa ser conferido antes de postar.",
+                ),
+                clip(120, 200, titulo="Segundo corte"),
+            ]
+        },
         {"candidatos": [verdict(1, 5, 80), verdict(2, 120, 200)]},
     )
     while True:
@@ -46,5 +57,7 @@ if __name__ == "__main__":
     credential = folder / "client_secret.json"
     credential.write_text(json.dumps(CLIENT), encoding="utf-8")
     publish.pick = lambda _kind: str(credential)  # No lugar da janela do Windows.
+    care.pick = lambda _kind: str(folder)
+    ClaudeCode.check = lambda _self: Check("ok", "Conectado, plano Max.", "9.9.9")
     threading.Thread(target=attend, args=(config,), daemon=True).start()
     uvicorn.run(create_app(config), host="127.0.0.1", port=port, log_level="warning")

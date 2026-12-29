@@ -1,6 +1,7 @@
 """Desempenho, referências, limpeza e cópia de segurança."""
 
 import json
+import os
 import shutil
 import sqlite3
 from datetime import date, timedelta
@@ -140,6 +141,18 @@ def test_arquivo_estragado_avisa_sem_quebrar(api, settings, text):
 # Limpeza
 
 
+def test_mostra_quanto_ocupa_cada_pasta_do_programa(api, settings):
+    (settings.data_dir / "avaliacao").mkdir()
+    (settings.data_dir / "avaliacao" / "x.mp4").write_bytes(b"a" * 5000)
+    shown = api.get("/api/storage").json()
+    sizes = {f["folder"]: f["bytes"] for f in shown["folders"]}
+    assert set(sizes) == {"avaliacao", "janela", "copias", "ia", "logs"}
+    assert sizes["avaliacao"] == 5000 and sizes["janela"] == 0
+    with connect(settings.db_path) as db:
+        kept = settings.data_dir / "avaliacao"
+        assert not any(i.path.is_relative_to(kept) for i in storage.cleanable(settings, db))
+
+
 def files(settings):
     return {p for p in settings.data_dir.rglob("*") if p.is_file() and ".db" not in p.name}
 
@@ -276,9 +289,9 @@ def test_sobra_de_projeto_apagado_sai_na_limpeza(api, settings):
 
 def test_copia_automatica_uma_por_dia_e_so_dez(api, settings):
     backup.automatic(settings)
-    first = backup.last(settings)
+    first = backup.last(backup.folder(settings))
     backup.automatic(settings)
-    assert backup.last(settings) == first
+    assert backup.last(backup.folder(settings)) == first
     for n in range(12):
         (first.parent / f"clipper-2020-01-{n + 1:02d}-000000.db").write_bytes(b"")
     (first.parent / "trocado-2020-01-01-000000.db").write_bytes(b"")
@@ -311,7 +324,7 @@ def test_restaurar_nao_deixa_nada_andar_sozinho(linked, settings, fake, clip_id,
     linked.post(f"/api/projects/{project}/selection", json={})
     copy = backup.make(settings, tmp_path)
     linked.post(f"/api/publications/{linked.get('/api/publications').json()[0]['id']}/cancel")
-    aside = backup.restore(settings, copy)
+    aside = backup.restore(settings, copy).aside
     row = linked.get("/api/publications").json()[0]
     assert row["status"] == "uncertain" and "restaurado" in row["message"]
     assert linked.get(f"/api/clips/{clip_id}").json()["status"] == "ready"  # Aprovar de novo.
@@ -323,6 +336,144 @@ def test_restaurar_nao_deixa_nada_andar_sozinho(linked, settings, fake, clip_id,
         assert db.execute("SELECT status FROM publications").fetchone()[0] == "cancelled"
     backup.restore(settings, aside)  # E dá para voltar a ele.
     assert linked.get("/api/publications").json()[0]["status"] == "cancelled"
+
+
+def transcript(settings, project):
+    return settings.project_dir(project) / "transcript" / "transcript.json"
+
+
+def test_transcricao_vai_na_copia_e_volta_so_se_faltar(api, settings, clip_id, tmp_path):
+    project = api.get("/api/projects").json()[0]["id"]
+    file = transcript(settings, project)
+    original = file.read_bytes()
+    copy = backup.make(settings, tmp_path)
+    file.write_text('{"outra": 1}', encoding="utf-8")
+    assert backup.restore(settings, copy).transcripts == 0
+    assert file.read_text("utf-8") == '{"outra": 1}'  # A que existe nunca é trocada.
+
+    shutil.rmtree(settings.project_dir(project))
+    with sqlite3.connect(copy) as db:  # Cópia feita quando os dados moravam em outra pasta.
+        db.execute("UPDATE transcripts SET path = 'X:/antiga/transcript.json'")
+    db.close()
+    found = backup.restore(settings, copy)
+    assert (found.transcripts, found.failed) == (1, 0) and file.read_bytes() == original
+    assert api.get(f"/api/projects/{project}/transcript").status_code == 200
+    assert api.get(f"/api/clips/{clip_id}").json()["captions"]
+    with connect(settings.db_path) as db:
+        assert db.execute("SELECT path FROM transcripts").fetchone()[0] == str(file)
+        tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master")}
+    assert backup.TRANSCRIPTS not in tables  # O banco em uso fica como era.
+
+
+def test_copia_antiga_sem_transcricoes_continua_valendo(api, settings, tmp_path):
+    project = api.get("/api/projects").json()[0]["id"]
+    copy = backup.make(settings, tmp_path)
+    with sqlite3.connect(copy) as db:
+        db.execute(f"DROP TABLE {backup.TRANSCRIPTS}")
+    db.close()
+    transcript(settings, project).unlink()
+    assert backup.restore(settings, copy).transcripts == 0
+    assert api.get("/api/projects").json()[0]["id"] == project
+
+
+def test_transcricao_estragada_ou_de_fora_da_pasta_nao_volta(api, settings, tmp_path):
+    project = api.get("/api/projects").json()[0]["id"]
+    copy = backup.make(settings, tmp_path)
+    with sqlite3.connect(copy) as db:
+        good = db.execute(f"SELECT data FROM {backup.TRANSCRIPTS}").fetchone()[0]
+        db.execute(f"UPDATE {backup.TRANSCRIPTS} SET data = ?", (b"lixo",))
+        db.execute(f"INSERT INTO {backup.TRANSCRIPTS} VALUES ('../../fora', ?)", (good,))
+    db.close()
+    transcript(settings, project).unlink()
+    assert backup.restore(settings, copy).transcripts == 0
+    assert not list(tmp_path.rglob("transcript.json"))
+    assert not (settings.data_dir / "fora").exists() and not transcript(settings, project).exists()
+
+
+def test_transcricao_que_nao_grava_nao_desfaz_a_restauracao(api, settings, tmp_path):
+    project = api.get("/api/projects").json()[0]["id"]
+    copy = backup.make(settings, tmp_path)
+    folder = transcript(settings, project).parent
+    shutil.rmtree(folder)
+    folder.write_text("um arquivo no lugar da pasta")
+    found = backup.restore(settings, copy)
+    assert (found.transcripts, found.failed) == (0, 1)
+    assert api.get("/api/projects").json()[0]["id"] == project
+
+
+# Segunda pasta
+
+
+@pytest.fixture
+def second(api, tmp_path, monkeypatch):
+    """Um "HD externo" já escolhido, com arquivos do usuário dentro."""
+    drive = tmp_path / "HD"
+    drive.mkdir()
+    (drive / "clipper-2001-01-01-000000.db").write_text("do usuário")
+    monkeypatch.setattr(care, "pick", lambda _: str(drive))
+    shown = api.post("/api/backup/second").json()["second"]
+    assert shown["last"] and shown["error"] == ""
+    return Path(shown["folder"])
+
+
+def age(file):
+    """Finge que a cópia é de dois dias atrás."""
+    old = file.stat().st_mtime - 2 * 86400
+    os.utime(file, (old, old))
+    file.rename(file.with_name("clipper-2020-03-01-000000.db"))
+
+
+def test_segunda_copia_diaria_so_mexe_na_propria_pasta(settings, second):
+    assert second.parent.name == "HD" and len(list(second.iterdir())) == 1
+    backup.automatic_second(settings)
+    assert len(list(second.iterdir())) == 1  # Uma por dia.
+    age(backup.last(second))
+    mine = second / "clipper-casamento.db"
+    mine.write_text("do usuário")
+    for n in range(12):
+        (second / f"clipper-2020-01-{n + 1:02d}-000000.db").write_bytes(b"")
+    shutil.move(backup.last(second), second / "clipper-2020-02-01-000000.db")
+    backup.automatic_second(settings)
+    names = {p.name for p in second.iterdir()}
+    assert mine.read_text() == "do usuário" and len(names - {mine.name}) == backup.KEEP
+    assert "clipper-2020-01-01-000000.db" not in names and "clipper-2020-02-01-000000.db" in names
+    assert (second.parent / "clipper-2001-01-01-000000.db").read_text() == "do usuário"
+
+
+def test_hd_desligado_avisa_e_copia_na_proxima(api, settings, second, monkeypatch, capsys):
+    first = api.get("/api/backup").json()["second"]["last"]
+    away = second.parent.with_name("desligado")
+    age(backup.last(second))
+    second.parent.rename(away)
+    cli._backup(settings)
+    assert str(second) in capsys.readouterr().err
+    shown = api.get("/api/backup").json()
+    assert "HD" in shown["second"]["error"] and shown["second"]["last"] == first
+    assert shown["last"] and not second.parent.exists()  # A cópia local saiu; nada foi criado.
+    away.rename(second.parent)
+    cli._backup(settings)
+    assert api.get("/api/backup").json()["second"]["error"] == ""
+    assert len(list(second.iterdir())) == 2
+
+
+def test_falha_na_copia_local_nao_impede_a_segunda(settings, second):
+    age(backup.last(second))
+    (settings.data_dir / "copias").write_text("um arquivo no lugar da pasta")
+    cli._backup(settings)
+    assert len(list(second.iterdir())) == 2
+
+
+def test_segunda_pasta_dentro_dos_dados_e_recusada_e_da_para_desligar(
+    api, settings, second, monkeypatch
+):
+    monkeypatch.setattr(care, "pick", lambda _: str(settings.data_dir))
+    assert api.post("/api/backup/second").json()["error"]["code"] == "same_folder"
+    monkeypatch.setattr(care, "pick", lambda _: None)  # Cancelar a janela não muda nada.
+    assert api.post("/api/backup/second").json()["second"]["folder"] == str(second)
+    monkeypatch.setattr(care, "pick", lambda _: str(second))  # Escolher a própria subpasta.
+    assert api.post("/api/backup/second").json()["second"]["folder"] == str(second)
+    assert api.delete("/api/backup/second").json()["second"] is None
+    assert list(second.iterdir())  # As cópias feitas ficam.
 
 
 def test_restaurar_recusa_arquivo_ruim_e_programa_aberto(settings, tmp_path):

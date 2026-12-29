@@ -17,14 +17,15 @@ Transforma um vídeo longo em cortes verticais com legenda animada, prontos para
 6. **Escreve** título, descrição e hashtags.
 7. **Mostra tudo para você revisar:** corrigir a legenda, ajustar o início e o fim, tirar uma fala, trocar o estilo.
 8. **Gera o vídeo final** em 1080×1920, só depois de aprovado.
+9. **Ajuda a postar:** botões que abrem o YouTube e o TikTok, textos prontos para copiar e um cronograma com os dias de cada postagem.
 
 ## Estilos de legenda
 
 | Pulo (padrão) | Impacto | Pílula |
 |---|---|---|
 | ![Pulo](frontend/public/estilos/pulo.webp) | ![Impacto](frontend/public/estilos/impacto.webp) | ![Pílula](frontend/public/estilos/pilula.webp) |
-| **Marcador** | **Editorial** | **Neon** |
-| ![Marcador](frontend/public/estilos/marcador.webp) | ![Editorial](frontend/public/estilos/editorial.webp) | ![Neon](frontend/public/estilos/neon.webp) |
+| **Marca-texto** | **Editorial** | **Neon** |
+| ![Marca-texto](frontend/public/estilos/marcador.webp) | ![Editorial](frontend/public/estilos/editorial.webp) | ![Neon](frontend/public/estilos/neon.webp) |
 
 São 13 ao todo. Os outros: Cascata, Limpo, Destaque, Caixa, Karaokê, Palavra e Etiqueta.
 
@@ -80,7 +81,8 @@ O passo a passo completo, o uso pelo terminal e a cópia de segurança estão em
 ## Limites
 
 - **Não baixa vídeos do YouTube.** Use o arquivo original.
-- **YouTube:** o envio está pronto e testado com simulação; o primeiro envio real ainda não foi feito.
+- **YouTube:** sem conectar a conta, a postagem é manual. O envio automático está pronto e testado com simulação; o primeiro envio real ainda não foi feito.
+- **Cronograma:** é um lembrete. Só sai sozinho o que foi agendado no próprio YouTube.
 - **TikTok:** a postagem é manual. O Clipper entrega o vídeo e os textos.
 - **Câmera de quem joga:** precisa ter moldura e ficar no mesmo lugar durante o corte.
 - Use só conteúdo seu ou autorizado.
@@ -110,4 +112,4 @@ uv run --directory backend pytest
 
 ## Licenças
 
-O código ainda não tem licença de uso definida. As fontes seguem a [OFL](backend/app/render/fonts/OFL.txt) e o detector de rosto, a [licença do YuNet](backend/app/render/models/LICENSE-yunet.txt).
+O código do Clipper usa a [licença MIT](LICENSE): pode usar, mudar e distribuir, mantendo o aviso. Ela não cobre os arquivos de terceiros: as fontes seguem a [OFL](backend/app/render/fonts/OFL.txt) e o detector de rosto, a [licença do YuNet](backend/app/render/models/LICENSE-yunet.txt).

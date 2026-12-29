@@ -23,6 +23,30 @@ def test_sabe_se_a_janela_esta_aberta(tmp_path):
     assert not window.is_open(tmp_path)  # Sobra de um Edge que caiu: não segura o Clipper ligado.
 
 
+def test_limpa_so_o_cache_e_so_com_a_janela_fechada(tmp_path):
+    keep = ["Default/Preferences", "Default/Local Storage/a", "Default/Network/Cookies",
+            "Default/Service Worker/CacheStorage/a", "Local State"]  # fmt: skip
+    junk = [f"{name}/x" for name in window.CACHES]
+    for name in keep + junk:
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text("x")
+    with (tmp_path / "lockfile").open("w"):
+        window.clear_cache(tmp_path)
+        assert all((tmp_path / name).exists() for name in keep + junk)
+    window.clear_cache(tmp_path)
+    assert all((tmp_path / name).exists() for name in keep)
+    assert not any((tmp_path / name).exists() for name in junk)
+    window.clear_cache(tmp_path / "nunca aberta")
+
+
+def test_o_edge_abre_com_limite_de_cache(tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(window, "edge", lambda: "edge")
+    monkeypatch.setattr(window.subprocess, "Popen", seen.append)
+    window.show("http://127.0.0.1", tmp_path)
+    assert f"--disk-cache-size={50 * 1024**2}" in seen[0]
+
+
 def test_fechar_a_janela_termina_os_cortes_e_desliga(settings, monkeypatch):
     class Worker:
         ended = False
@@ -35,12 +59,13 @@ def test_fechar_a_janela_termina_os_cortes_e_desliga(settings, monkeypatch):
     with socket.socket() as free:  # A porta normal pode ser do Clipper do usuário, ligado agora.
         free.bind(("127.0.0.1", 0))
         settings = replace(settings, port=free.getsockname()[1])
-    worker, seen, closed = Worker(), [], threading.Event()
+    worker, seen, cleared, closed = Worker(), [], [], threading.Event()
     monkeypatch.setattr(cli, "SCREENS", settings.data_dir)
     settings.data_dir.mkdir(parents=True, exist_ok=True)
     monkeypatch.setattr(cli, "_start_worker", lambda: worker)
     monkeypatch.setattr(window, "edge", lambda: None)
     monkeypatch.setattr(window, "show", lambda url, _profile: seen.append(url))
+    monkeypatch.setattr(window, "clear_cache", lambda _profile: cleared.append(len(seen)))
     monkeypatch.setattr(window, "wait_close", lambda _profile: closed.wait(20))
     cli.migrate(settings.db_path)
     run = threading.Thread(target=cli._open, args=(settings, True))
@@ -50,6 +75,7 @@ def test_fechar_a_janela_termina_os_cortes_e_desliga(settings, monkeypatch):
         time.sleep(0.05)
     assert urllib.request.urlopen(f"{seen[0]}/api/health", timeout=5).status == 200
     assert cli._open(settings, True) == 0 and len(seen) == 2  # Segundo clique: só outra janela.
+    assert cleared == [0]  # Uma vez, antes de a janela abrir.
     assert not worker.ended
     with database.connect(settings.db_path) as db:
         db.execute("INSERT INTO worker_status VALUES (1, 1, ?)", (time.time(),))

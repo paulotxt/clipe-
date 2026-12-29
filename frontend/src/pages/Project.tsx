@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { active, call, clock, useAction, useApi, type Clip, type Project, type Settings } from "../api";
+import { active, call, clock, money, useAction, useApi, type Clip, type Project, type Settings } from "../api";
 import { Badge, Button, Empty, Estimate, Fault, FIELD, Loading, Plays, Progress } from "../ui";
 import { MODELS } from "./NewProject";
 
@@ -83,7 +83,7 @@ function Again({ id, replacing, after }: { id: string; replacing: boolean; after
   const { busy, error, run } = useAction();
   if (!settings.data) return null;
   const value = model || settings.data.ai_model;
-  const limit = budget || String(settings.data.ai_budget_usd);
+  const limit = budget || money(settings.data.ai_budget_usd);
   return <details open={!replacing} className="rounded-xl border border-line bg-panel p-5">
     <summary className="cursor-pointer font-semibold">{replacing ? "Escolher os cortes de novo" : "Escolher os cortes"}</summary>
     <div className="mt-4 space-y-4">

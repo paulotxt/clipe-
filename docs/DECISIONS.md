@@ -152,6 +152,36 @@ Formato: decisão, motivo e como mudar. Dependência nova entra na tabela do fim
 
 **D74. O vídeo começa só com a legenda.** Pedido do usuário em 29/12/2026: a caixa com o gancho, nos primeiros 4 segundos, saiu do padrão. A IA ainda escreve o gancho, porque ele ajuda a avaliar o trecho, mas ele não vai para o vídeo. Quem quiser escreve um em "Frase na tela", na revisão.
 
+**D75. YouTube também à mão, e um cronograma que só lembra.** Pedido do usuário em 29/12/2026. O corte pronto ganhou os botões "Postar no YouTube" e "Postar no TikTok". Sem conexão, a tela do YouTube virou um passo a passo como o do TikTok: vídeo, textos para copiar, botão que abre o site e "Já postei". O site não aceita receber os textos por link, então colar é com o usuário. O cronograma guarda a data em `post_plans`, longe de `publications`, que é lida por quem envia: nada sai por causa dele. "Agendado" só aparece para o que o YouTube confirmou; o resto é "Planejado". Com o YouTube conectado, a data planejada já vem no agendamento, e quem envia é o usuário.
+
+**D76. Aviso de tela preta só a partir de meio segundo, e com limiar baixo.** Corrige a D66. O FFmpeg marca todo quadro preto nos metadados; a duração mínima dele só vale para o log, então um único quadro virava aviso. O Clipper agora mede a duração. O limiar do ponto preto (`pix_th`) baixou de 0,1 para 0,03: medido em imagem lisa, o antigo chamava de preto até o brilho 36 de 255, e o novo, até 22 (preto puro é 16). Os avisos já gravados ficam: só são refeitos quando sai um arquivo novo, ou seja, uma versão nova do corte ou o vídeo final.
+
+**D77. Encerrar a tarefa insiste, e o que se perdeu volta para a fila.** Com o banco ocupado no fim, a tarefa ficava "em andamento" até reabrir o Clipper. São 5 tentativas; se todas falharem, o próprio worker devolve a tarefa à fila e aproveita o que já estava pronto. Encerrar a escolha e pedir as prévias acontece junto ou não acontece. Pasta do projeto sem gravação falha só aquela tarefa.
+
+**D78. Logs com limite: 2 MB e um arquivo anterior.** Vale para `worker.log` e `pipeline.log`. No Windows, a troca do arquivo falha se outro programa o tiver aberto. Por isso só o worker que está com a trava abre o `worker.log`; o que encontra outro ligado sai sem registrar.
+
+**D79. A tela só carrega o que é do próprio Clipper.** A política de conteúdo (CSP) usa `default-src 'self'`, sem script ou estilo solto na página; `data:` vale só para imagem, por causa do ícone da aba. Vão também `nosniff` e `no-referrer`, inclusive nos pedidos recusados por virem de outro site. As páginas `/docs`, `/redoc` e `/openapi.json` foram desligadas: ninguém as usa e elas carregam script de fora.
+
+**D80. As transcrições vão dentro da cópia de segurança.** Comprimidas, em uma tabela que só existe no arquivo `.db` da cópia; o banco em uso não muda. Ao restaurar, volta só a transcrição que falta no disco: a que existe nunca é trocada. Cópias antigas continuam valendo. Compressão da biblioteca padrão, sem dependência nova.
+
+**D81. Segunda cópia diária em pasta escolhida.** Usa a subpasta "Copias do Clipper", criada só na hora da escolha. Se ela não aparece, o HD está desligado: a tela avisa e a cópia sai na próxima abertura. O Clipper não recria a pasta, porque a letra pode ser de outro disco. Guarda 10 e só apaga arquivo com o nome exato das próprias cópias. A escolha fica em `data/segunda_copia.json`, fora do banco, para não mudar ao restaurar.
+
+**D82. Cache da janela limpo ao abrir.** Só pastas de cache, e só com a janela fechada; preferências e dados ficam. O Edge recebe um limite de 50 MB para o cache de páginas e vídeos. Os componentes que o Edge instala no perfil, como `ProvenanceData` (169 MB), não são cache e ficam.
+
+**D83. Conferência do Claude Code sem gastar IA.** `claude --version`, `claude --help` e `claude auth status --json`, em 0,2 s, ao abrir Configurações e Novo projeto. Procura na ajuda cada opção que o Clipper usa; um teste garante que a lista acompanha o código. Opção que falta é aviso, não certeza: a documentação diz que a ajuda não lista todas. O e-mail e a organização que o comando devolve não saem do backend. O aviso não impede criar o projeto.
+
+**D84. Acesso recusado com login válido aponta para uma atualização.** A [documentação](https://code.claude.com/docs/en/headless) avisa que `--bare`, que ignora o login do plano, será o padrão do `-p`, sem data nem opção para evitar (lida em 29/12/2026). Quando a chamada falha por acesso, o Clipper pergunta o estado do login; se ele vale, a mensagem explica isso em vez de mandar entrar de novo. As variáveis `ANTHROPIC*` e `CLAUDE*` continuam fora, então uma mudança dessas para a análise, mas não gera cobrança.
+
+**D85. Revisão com o essencial aberto.** Legenda e textos para postar ficam abertos. Frase na tela, Início e fim, Visual e Por que este trecho ficam recolhidos, com o valor atual no título, usando `<details>` do navegador. O que a IA pediu para conferir saiu de "Por que este trecho" e fica na coluna do vídeo, que acompanha a rolagem.
+
+**D86. Novo projeto lembra as escolhas no navegador.** Idioma, modelo, teto, legenda e enquadramento ficam no `localStorage` da janela, gravados quando o projeto é criado. São preferência de tela, não dado do projeto, por isso não vão para o banco nem para a cópia de segurança. Valor desconhecido volta ao padrão. A declaração de direitos e as jogadas sem fala nunca são gravadas. Se o estilo lembrado não é um dos 4 à mostra, ele aparece junto.
+
+**D87. Testes automáticos no GitHub, em Windows.** `testes.yml` roda a cada envio: Ruff, formatação, mypy, pytest, montagem da tela e o fluxo no Edge, que já vem na máquina. As auditorias (`npm audit` e `pip-audit`, pelo `uvx`) ficam em uma tarefa separada, para um aviso novo não esconder os testes. As ações são presas ao código exato (SHA) e o FFmpeg 9.1 tem o SHA-256 conferido. O fluxo só lê o repositório e não usa segredo nenhum. A máquina não tem Claude Code nem modelo de transcrição: os testes usam simulações.
+
+**D88. Licença MIT no código.** Escolha do usuário em 29/12/2026. Vale só para o código do Clipper; as fontes (OFL) e o detector de rosto (YuNet) mantêm as deles.
+
+**D89. Zoom com Shift e a roda do mouse.** Pedido do usuário. Com Ctrl, o Edge já faz o zoom da página e reorganiza as colunas; uma página não consegue acionar esse zoom. Por isso o Shift usa o `zoom` do CSS, de 50% a 200%, lembrado na janela, e Ctrl continua com o Edge. Os dois somam, e Ctrl+0 zera ambos. Shift com a roda deixa de rolar para o lado, o que nenhuma tela usa.
+
 ## Em aberto
 
 **D13. Origem dos direitos sobre conteúdo de terceiros.** "Conteúdo gringo" e "em alta" só entram com autorização. Precisa do usuário.

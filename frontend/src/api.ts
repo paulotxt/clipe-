@@ -30,7 +30,7 @@ export type Clip = {
     preview_url: string | null; warnings: string[];
   } | null;
   youtube_description: string; tiktok_text: string; final_url: string | null; project_name?: string;
-  tiktok_marked_at?: string | null; tiktok_older_marked_at?: string | null;
+  youtube_marked_at?: string | null; tiktok_marked_at?: string | null; tiktok_older_marked_at?: string | null;
 };
 export type Caption = {
   id: number; text: string; strong: string; pending: boolean; heard: string; at: number | null;
@@ -42,19 +42,22 @@ export type Settings = {
   data_dir: string; ai_models: string[]; ai_model: string; ai_budget_usd: number;
   whisper_model: string; rights: Record<"own" | "authorized", string>;
 };
+export type AiCheck = { state: "ok" | "warn" | "off"; message: string; version: string };
 export type Channel = { channel_id: string; title: string; handle: string };
 export type YouTube = {
   state: "not_configured" | "disconnected" | "connected" | "reconnect"; channel: Channel | null; error: string;
   usage: { uploads: number; uploads_limit: number; units: number; units_limit: number };
 };
-export type PublishDraft = {
-  clip_id: string; problem: string; already_sent: boolean; version_id: string | null; final_sha256: string | null;
-  texts_sha256: string; title: string; description: string; channel: Channel | null;
-};
-export type TikTokDraft = {
-  clip_id: string; problem: string; final_sha256: string | null; text: string; warnings: string[];
+/** O que as duas redes têm em comum na postagem à mão. */
+export type PostDraft = {
+  clip_id: string; problem: string; final_sha256: string | null; planned_at: string | null;
   marked_at: string | null; older: { final_sha256: string; marked_at: string } | null;
 };
+export type PublishDraft = PostDraft & {
+  connected: boolean; already_sent: boolean; version_id: string | null;
+  texts_sha256: string; title: string; description: string; channel: Channel | null;
+};
+export type TikTokDraft = PostDraft & { text: string; warnings: string[] };
 export type Privacy = "private" | "unlisted" | "public";
 export type Publication = {
   id: string; clip_id: string; channel_title: string; title: string; privacy: Privacy;
@@ -64,6 +67,13 @@ export type Publication = {
 };
 
 export type Network = "youtube" | "tiktok";
+export type Schedule = {
+  items: {
+    clip_id: string; platform: Network; title: string; project_name: string; planned_at: string; problem: string;
+    state: "planned" | "posted" | "scheduled" | "check" | "blocked";
+  }[];
+  free: { clip_id: string; platform: Network; title: string; project_name: string }[];
+};
 export type Result = { posted_on: string; views: number; noted_on: string };
 export type Post = {
   final_sha256: string; title: string; project_name: string; kind: string; style: Style; seconds: number;
@@ -80,10 +90,13 @@ export type Learned = {
     items: { dica: string; rede: string; fonte: string; link: string; data: string; outdated: boolean }[];
   };
 };
+export type Backup = {
+  folder: string; last: string | null; second: { folder: string; last: string | null; error: string } | null;
+};
 export type Storage = {
   free: number; total: number; projects: { id: string; name: string; bytes: number }[];
   cleanable: { bytes: number; token: string; groups: { name: string; count: number; bytes: number }[] };
-  backup: { folder: string; last: string | null };
+  folders: { folder: string; name: string; bytes: number }[]; backup: Backup;
 };
 
 export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -95,7 +108,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
-    throw new Error("O Clipper está desligado. Abra de novo pelo arquivo “Abrir Clipper”.");
+    throw new Error("O Clipper está desligado. Abra de novo pelo ícone do Clipper na Área de Trabalho.");
   }
   const data = await response.json().catch(() => null);
   if (!response.ok) throw new Error(data?.error?.message ?? "Algo inesperado falhou. Tente de novo.");
@@ -148,6 +161,12 @@ export function useAction() {
 export const moment = (value: string) =>
   new Date(value).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
 
+/** Para o campo de data e hora, no relógio deste computador. */
+export const localInput = (value: string) => {
+  const date = new Date(value);
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
 /** Dia sem hora: não pode mudar com o fuso. */
 export const day = (value: string) => value.split("-").reverse().join("/");
 
@@ -155,6 +174,10 @@ export const weight = (bytes: number) => {
   const [value, unit] = bytes >= 1e9 ? [bytes / 1e9, "GB"] : [bytes / 1e6, "MB"];
   return `${value.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} ${unit}`;
 };
+
+/** Valor em dólar, com vírgula. */
+export const money = (value: number) =>
+  value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export const clock = (seconds: number) => {
   const s = Math.max(Math.floor(seconds), 0);

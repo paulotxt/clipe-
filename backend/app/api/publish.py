@@ -3,7 +3,7 @@
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response
@@ -13,7 +13,7 @@ from app.api.deps import Config, Db
 from app.core.config import SCREENS
 from app.core.errors import ClipperError
 from app.core.secrets import import_credentials
-from app.publishing import accounts, publications, tiktok
+from app.publishing import accounts, marks, publications, schedule, tiktok
 from app.publishing.google import Offline
 
 router = APIRouter()
@@ -39,6 +39,13 @@ class MarkIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     final_sha256: str
     posted: bool
+
+
+class PlanIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    clip_id: str
+    platform: Literal["youtube", "tiktok"]
+    planned_at: str | None = Field(max_length=40, description="Data com fuso. Vazio: tira")
 
 
 def pick(kind: str) -> str | None:
@@ -124,8 +131,31 @@ def tiktok_draft(clip_id: str, db: Db) -> dict[str, Any]:
 @router.post("/api/clips/{clip_id}/tiktok")
 def tiktok_mark(clip_id: str, body: MarkIn, db: Db) -> dict[str, Any]:
     """Anota que o usuário postou à mão, ou desfaz. Não envia nada."""
-    act = tiktok.mark if body.posted else tiktok.unmark
-    return act(db, clip_id, body.final_sha256)
+    act = marks.mark if body.posted else marks.unmark
+    act(db, "tiktok", clip_id, body.final_sha256)
+    return tiktok.draft(db, clip_id)
+
+
+@router.post("/api/clips/{clip_id}/youtube")
+def youtube_mark(clip_id: str, body: MarkIn, db: Db, config: Config) -> dict[str, Any]:
+    """O mesmo para o YouTube, quando o usuário posta à mão. Não envia nada."""
+    act = marks.mark if body.posted else marks.unmark
+    act(db, "youtube", clip_id, body.final_sha256)
+    return publications.draft(config, db, clip_id)
+
+
+@router.get("/api/schedule")
+def get_schedule(db: Db) -> dict[str, Any]:
+    return schedule.view(db)
+
+
+@router.post("/api/schedule")
+def save_schedule(
+    body: Annotated[list[PlanIn], Field(min_length=1, max_length=200)], db: Db
+) -> dict[str, Any]:
+    """Guarda quando o usuário pretende postar. É só um lembrete: nada é enviado."""
+    schedule.save(db, [item.model_dump() for item in body])
+    return schedule.view(db)
 
 
 @router.get("/api/publications")

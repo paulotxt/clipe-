@@ -2,7 +2,7 @@
 
 import os
 import subprocess
-from datetime import date, datetime
+from datetime import date
 from pathlib import Path
 from typing import Any, Literal
 
@@ -67,10 +67,17 @@ def open_references(config: Config) -> dict[str, bool]:
 
 @router.get("/storage")
 def get_storage(db: Db, config: Config) -> dict[str, Any]:
-    last = backup.last(config)
-    moment = datetime.fromtimestamp(last.stat().st_mtime).astimezone() if last else None
-    return storage.view(config, db) | {
-        "backup": {"folder": str(backup.folder(config)), "last": moment and moment.isoformat()}
+    return storage.view(config, db) | {"backup": get_backup(config)}
+
+
+@router.get("/backup")
+def get_backup(config: Config) -> dict[str, Any]:
+    own = backup.folder(config)
+    last = backup.last(own)
+    return {
+        "folder": str(own),
+        "last": backup.made_at(last) if last else None,
+        "second": backup.second(config),
     }
 
 
@@ -89,3 +96,18 @@ def save_backup(config: Config) -> dict[str, str | None]:
     """O usuário escolhe a pasta: em outro disco, a cópia sobrevive a um defeito neste."""
     chosen = pick("folder")
     return {"path": str(backup.make(config, Path(chosen))) if chosen else None}
+
+
+@router.post("/backup/second")
+def choose_second(config: Config) -> dict[str, Any]:
+    """A pasta da segunda cópia diária. Faz a primeira na hora."""
+    chosen = pick("folder")
+    if chosen:
+        backup.choose_second(config, Path(chosen))
+    return get_backup(config)
+
+
+@router.delete("/backup/second")
+def forget_second(config: Config) -> dict[str, Any]:
+    backup.forget_second(config)
+    return get_backup(config)

@@ -93,6 +93,22 @@ def test_site_externo_nao_alcanca_a_api(api):
     assert api.get("/api/projects", headers={"Host": "malicioso.com"}).status_code == 400
 
 
+def test_respostas_levam_as_protecoes_do_navegador(api):
+    foreign = api.post("/api/pick-file", headers={"Origin": "http://malicioso.com"})
+    assert foreign.status_code == 403
+    for answer in (api.get("/api/health"), api.get("/"), foreign):
+        assert answer.headers["X-Content-Type-Options"] == "nosniff"
+        assert answer.headers["Referrer-Policy"] == "no-referrer"
+        policy = answer.headers["Content-Security-Policy"]
+        assert "default-src 'self'" in policy and "frame-ancestors 'none'" in policy
+        assert "unsafe" not in policy
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_documentacao_da_api_desligada(api, path):
+    assert api.get(path).status_code == 404
+
+
 @pytest.mark.parametrize(
     "ip",
     ["127.0.0.1", "10.0.0.1", "192.168.0.1", "169.254.169.254", "0.0.0.0", "100.64.0.1", "::1",

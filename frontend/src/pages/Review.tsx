@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { unsaved } from "../App";
 import { active, call, clock, useAction, useApi, type Caption, type Clip, type Detail, type Layout,
   type Project, type Style, type Texts } from "../api";
-import { Badge, Button, Choice, Copy, Estimate, Fault, FIELD, LAYOUTS, Loading, Panel, Progress, STYLES, styleSample } from "../ui";
+import { Badge, Button, Choice, Copy, Estimate, Fault, FIELD, Fold, LAYOUTS, Loading, Panel, Progress, STYLES, styleSample } from "../ui";
 import { PostButtons } from "./Ready";
 
 type Line = { text: string; strong: string; cut: number[] };
@@ -15,6 +15,7 @@ type Draft = {
   tiktok?: { caption: string; hashtags: string };
 };
 const CLEAN: Draft = { lines: {} };
+const nameOf = <T extends string>(options: [T, string, string][], value: T) => options.find(([id]) => id === value)?.[1] ?? value;
 const isDirty = ({ lines, ...rest }: Draft) =>
   Object.keys(lines).length > 0 || Object.values(rest).some((value) => value !== undefined);
 
@@ -71,17 +72,19 @@ function Editor({ clip, fault, reload, workerOn }: {
     <h1 className="text-2xl font-bold">{clip.position}. {clip.title}</h1>
     <Fault text={fault} />
     <div className="grid items-start gap-6 md:grid-cols-[minmax(15rem,20rem)_1fr]">
-      <div className="space-y-4 md:sticky md:top-4">
+      <div className="space-y-4 md:sticky md:top-3 md:-m-1 md:max-h-[calc(100dvh/var(--zoom,1)-1.5rem)] md:overflow-y-auto md:p-1">
         {version?.preview_url
           ? <video key={version.preview_url} ref={video} src={version.preview_url} controls aria-label="Prévia do corte"
-            className="aspect-9/16 max-h-[62dvh] w-full rounded-xl bg-black" />
-          : <div className="grid aspect-9/16 max-h-[62dvh] w-full place-items-center rounded-xl bg-black text-soft">Prévia ainda não gerada</div>}
+            className={`aspect-9/16 w-full rounded-xl bg-black ${clip.risks ? "max-h-[calc(50dvh/var(--zoom,1))]" : "max-h-[calc(62dvh/var(--zoom,1))]"}`} />
+          : <div className="grid aspect-9/16 max-h-[calc(62dvh/var(--zoom,1))] w-full place-items-center rounded-xl bg-black text-soft">Prévia ainda não gerada</div>}
         <div className="flex flex-wrap items-center gap-3"><Badge clip={clip} />
           <span className="text-sm text-soft">{clock(version?.seconds ?? clip.end - clip.start)}
             {version && `, versão ${version.number}`}</span></div>
         {!clip.preview_outdated && version && version.warnings.length > 0 && <div className="text-sm text-warn">
           <p>Confira antes de aprovar:</p>
           <ul className="list-disc pl-5">{version.warnings.map((text) => <li key={text}>{text}</li>)}</ul></div>}
+        {clip.risks && <div className="rounded-lg border border-warn/50 p-3 text-sm">
+          <p className="font-semibold text-warn">A IA pediu para conferir</p><p className="mt-1">{clip.risks}</p></div>}
         {clip.approval_fell && clip.status !== "rejected" &&
           <p className="text-sm text-warn">A aprovação caiu porque algo mudou. Assista e aprove de novo.</p>}
         {clip.preview_outdated && clip.status !== "rejected" && !running &&
@@ -106,15 +109,15 @@ function Editor({ clip, fault, reload, workerOn }: {
       <fieldset disabled={busy} className="min-w-0 space-y-6">
         <legend className="sr-only">Edição do corte</legend>
         <Captions clip={clip} lines={draft.lines} video={video} onChange={(lines) => change({ lines })} />
-        <Panel title="Frase na tela" note="Opcional. Aparece em uma caixa nos primeiros 4 segundos. Vazio: só a legenda.">
+        <Posts clip={clip} draft={draft} onChange={change} />
+        <Fold title="Frase na tela" value={(draft.hook ?? clip.hook) || "Nenhuma"} note="Opcional. Aparece em uma caixa nos primeiros 4 segundos. Vazio: só a legenda.">
           <input aria-label="Frase na tela" maxLength={70} value={draft.hook ?? clip.hook} onChange={(e) => change({ hook: e.target.value })} className={FIELD} />
-        </Panel>
+        </Fold>
         <Range clip={clip} start={draft.start ?? clip.start} end={draft.end ?? clip.end} onChange={change} />
-        <Panel title="Visual"><div className="space-y-6">
+        <Fold title="Visual" value={`${nameOf(STYLES, draft.style ?? clip.style)}, ${nameOf(LAYOUTS, draft.layout ?? clip.layout)}`}><div className="space-y-6">
           <Choice name="style" legend="Legenda" value={draft.style ?? clip.style} options={STYLES} picture={styleSample} onChange={(style) => change({ style })} />
           <Choice name="layout" legend="Enquadramento" value={draft.layout ?? clip.layout} options={LAYOUTS} onChange={(layout) => change({ layout })} />
-        </div></Panel>
-        <Posts clip={clip} draft={draft} onChange={change} />
+        </div></Fold>
         <Why clip={clip} />
       </fieldset>
     </div>
@@ -208,10 +211,10 @@ function Range({ clip, start, end, onChange }: {
     onChange({ [side]: rounded === clip[side] ? undefined : rounded });
   };
   const list = useRef<HTMLOListElement>(null);
-  useEffect(() => { // Abre a conversa já no trecho do corte, sem rolar a página.
+  const show = () => { // Abre a conversa já no trecho do corte, sem rolar a página.
     const box = list.current, first = box?.querySelector<HTMLElement>("[data-inside]");
-    if (box && first) box.scrollTop += first.getBoundingClientRect().top - box.getBoundingClientRect().top - 80;
-  }, [clip.id]);
+    if (box && first) box.scrollTop += (first.getBoundingClientRect().top - box.getBoundingClientRect().top) / (box.currentCSSZoom ?? 1) - 80;
+  };
   const seconds = end - start;
   const wrong = seconds < 3 || seconds > 180;
   const nudge = (side: "start" | "end", value: number) => <span className="flex items-center gap-2">
@@ -219,7 +222,8 @@ function Range({ clip, start, end, onChange }: {
     <span className="w-16 text-center tabular-nums">{clock(value)},{Math.floor((value % 1) * 10)}</span>
     <Button className="px-3" aria-label={`${side === "start" ? "Começar" : "Terminar"} meio segundo depois`} onClick={() => set(side, value + 0.5)}>+0,5 s</Button>
   </span>;
-  return <Panel title="Início e fim" note="Tempos do vídeo original. Escolha a frase em que o corte começa e a em que termina.">
+  return <Fold title="Início e fim" alert={wrong} onOpen={show}
+    value={`${clock(start)} a ${clock(end)}, ${Math.round(seconds)} s${wrong ? ": precisa ter de 3 a 180" : ""}`} note="Tempos do vídeo original. Escolha a frase em que o corte começa e a em que termina.">
     <div className="flex flex-wrap gap-x-8 gap-y-3">
       <span className="flex items-center gap-3">Começa {nudge("start", start)}</span>
       <span className="flex items-center gap-3">Termina {nudge("end", end)}</span>
@@ -237,7 +241,7 @@ function Range({ clip, start, end, onChange }: {
           </span></li>;
       })}
     </ol>
-  </Panel>;
+  </Fold>;
 }
 
 const flat = ({ youtube, tiktok }: Texts) => ({
@@ -284,12 +288,11 @@ function Posts({ clip, draft, onChange }: { clip: Detail; draft: Draft; onChange
 }
 
 function Why({ clip }: { clip: Detail }) {
-  return <Panel title="Por que este trecho">
+  return <Fold title="Por que este trecho" value={`Sugestão: ${clip.platform.name}`}>
     <p>{clip.reason}</p>
-    {clip.risks && <p className="mt-3 text-warn">Conferir: {clip.risks}</p>}
     <p className="mt-3">Sugestão: {clip.platform.name}. <span className="text-soft">{clip.platform.why}</span></p>
     <p className="mt-4 text-sm text-soft">Notas de 0 a 10 dadas pela IA. Não preveem resultado. <Estimate /></p>
     <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1">{Object.entries(clip.scores).map(([name, value]) =>
       <div key={name} className="flex gap-2"><dt className="text-soft">{name === "conclusao" ? "conclusão" : name}</dt><dd className="font-semibold">{value}</dd></div>)}</dl>
-  </Panel>;
+  </Fold>;
 }

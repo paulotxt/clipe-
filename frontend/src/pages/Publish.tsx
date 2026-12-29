@@ -1,6 +1,8 @@
-import { useState } from "react";
-import { call, moment, useAction, useApi, type Clip, type Privacy, type PublishDraft } from "../api";
-import { Button, Choice, Fault, FIELD, Loading, Panel } from "../ui";
+import { useEffect, useState } from "react";
+import { call, localInput, moment, useAction, useApi, type Clip, type Privacy, type PublishDraft } from "../api";
+import { Button, Choice, Copy, Fault, FIELD, Loading, Panel } from "../ui";
+import { Manual } from "./Manual";
+import { POST } from "./Ready";
 
 const PRIVACY: [Privacy, string, string][] = [
   ["private", "Privado", "Só você vê. Dá para mudar depois no YouTube Studio"],
@@ -26,6 +28,10 @@ export function Publish({ id }: { id: string }) {
   const [answers, setAnswers] = useState<Answers>({});
   const [done, setDone] = useState(false);
   const data = draft.data;
+  const planned = data?.connected ? data.planned_at : null;
+  useEffect(() => { // O dia do cronograma já vem preenchido. Enviar continua sendo com o usuário.
+    if (planned && new Date(planned) > new Date()) { setSchedule(true); setWhen(localInput(planned)); }
+  }, [planned]);
   if (!data) return draft.error ? <Fault text={draft.error} /> : <Loading />;
   const timed = privacy === "private" && schedule;
   const missing = QUESTIONS.some(([key]) => answers[key] === undefined) || (timed && !when);
@@ -39,10 +45,32 @@ export function Publish({ id }: { id: string }) {
   });
   return <>
     <a href="#/publicacoes" className="text-accent underline">Voltar às publicações</a>
-    <h1 className="text-2xl font-bold">Publicar no YouTube</h1>
+    <h1 className="text-2xl font-bold">Postar no YouTube</h1>
     {data.problem ? <>
       <Fault text={data.problem} />
-      <p><a href={data.version_id ? "#/contas" : `#/corte/${id}`} className="text-accent underline">{data.version_id ? "Abrir Contas" : "Abrir a revisão"}</a></p>
+      <p><a href={`#/corte/${id}`} className="text-accent underline">Abrir a revisão</a></p>
+    </> : !data.connected ? <>
+      <p className="text-soft">Postagem manual: quem envia é você, no site do YouTube. O Clipper deixa tudo pronto, mas não envia nada.
+        Para ele enviar e agendar por você, <a href="#/contas" className="text-accent underline">conecte o YouTube em Contas</a>.</p>
+      {data.already_sent && <p role="status" className="text-warn">O Clipper já enviou este vídeo ao YouTube. Postar de novo cria uma cópia. Veja em Publicações.</p>}
+      <Manual platform="youtube" name="YouTube" clip={clip.data} clipError={clip.error} draft={data} reload={draft.reload}
+        change={(next) => draft.setData({ ...data, ...next })}
+        texts={<>
+          <div className="space-y-2"><p className="text-sm text-soft">Título</p><p className="break-words">{data.title}</p>
+            <Copy text={data.title} label="Copiar título" /></div>
+          <div className="space-y-2"><p className="text-sm text-soft">Descrição, já com as hashtags</p>
+            <p className="whitespace-pre-line break-words">{data.description || "Vazia"}</p>
+            <Copy text={data.description} label="Copiar descrição" /></div>
+        </>}
+        site={<>
+          <p><a href="https://www.youtube.com/upload" target="_blank" rel="noreferrer" className={POST}>Abrir o envio do YouTube</a> <span className="ml-2 text-soft">Abre em outra janela e pede seu login</span></p>
+          <p>Escolha o arquivo do passo 1 e cole os textos do passo 2. Antes de publicar, confira lá:</p>
+          <ul className="list-disc space-y-2 pl-5">
+            <li><strong>Público infantil.</strong> O YouTube exige dizer se o vídeo é feito para crianças.</li>
+            <li><strong>Conteúdo alterado.</strong> Marque se há algo gerado ou alterado por IA que parece real. Corte e legenda não contam.</li>
+            <li><strong>Visibilidade.</strong> Privado, não listado ou público. Para sair sozinho em outro dia, use Programar.</li>
+          </ul>
+        </>} />
     </> : data.already_sent && !busy && !done ? <p role="status" className="text-warn">Este vídeo já foi enviado a este canal. Veja em Publicações. Para mudar algo nele, use o YouTube Studio.</p>
     : <div className="grid items-start gap-6 md:grid-cols-[18rem_1fr]">
       {clip.data?.final_url && <video src={clip.data.final_url} controls preload="metadata" aria-label="Vídeo final que será enviado"
@@ -73,6 +101,7 @@ export function Publish({ id }: { id: string }) {
             </fieldset>)}
           </div>
         </Panel>
+        {data.marked_at && <p role="status" className="text-warn">Você marcou este vídeo como postado à mão em {moment(data.marked_at)}. Enviar agora pode criar uma cópia.</p>}
         <Fault text={error} />
         <div className="space-y-2">
           <Button look="main" disabled={busy || done || missing} onClick={send}>
